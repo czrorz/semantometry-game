@@ -5,12 +5,407 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
   <title>相去几何</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="sky.js"></script>
-  <script defer src="lexicon-int8.js"></script>
-  <script defer src="scoring.js"></script>
-  <script defer src="board.js?v=int8"></script>
-  <script defer src="game.js?v=int8"></script>
+  <style>
+:root {
+  color-scheme: dark;
+  --ink: #f7f7f7;
+  --quiet: #a4a4a4;
+  --line: #64656b;
+  --border: #303136;
+  --surface: #0a0a0d;
+  --ui-size: clamp(15px, min(1.25vw, 2.2svh), 24px);
+  --ui-ink: #767676;
+  --word-size: clamp(18px, min(2.15vw, 3.55svh), 38px);
+  --gutter: clamp(20px, 4vw, 90px);
+  --band: max(110px, 17.5svh);
+  --head: clamp(72px, 12.5svh, 156px);
+  font-family: "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: #000;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body, #choices, #help { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
+body { margin: 0; }
+.symbols { position: absolute; }
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3, strong { font-weight: 400; }
+button, input {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+}
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+button:focus-visible, a:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+.game {
+  --quiet: #949494;
+  position: relative;
+  width: calc(100% - 2 * var(--gutter));
+  height: 100vh;
+  height: 100svh;
+  min-height: 540px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--band) minmax(0, 1fr) var(--band);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Header */
+header, .tools, .number, #mode, .dialog-head, .actions, .controls {
+  display: flex;
+  align-items: center;
+}
+header, .controls {
+  font-size: var(--ui-size);
+  color: var(--ui-ink);
+}
+header {
+  --ink: #dedede;
+  position: relative;
+  height: var(--head);
+  white-space: nowrap;
+  line-height: 1.5;
+  z-index: 1;
+}
+h1 {
+  color: var(--ink);
+  translate: 0 -1px;
+  font-size: clamp(17px, 1.32vw, 24px);
+  font-weight: 500;
+  letter-spacing: .24em;
+  white-space: nowrap;
+}
+#hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  line-height: 1.4;
+  text-align: center;
+  letter-spacing: .035em;
+}
+header button, .dialog-head button, .actions button { min-height: 40px; }
+#modes {
+  position: relative;
+  margin-left: clamp(24px, 2.8vw, 52px);
+}
+#mode {
+  padding: 0 3px;
+  letter-spacing: .1em;
+  gap: 10px;
+}
+.chevron {
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+#mode[aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
+#choices {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  font-size: clamp(14px, 1.05vw, 18px);
+  white-space: normal;
+  width: min(348px, 93vw);
+  max-height: calc(100svh - var(--head) - 16px);
+  overflow: auto;
+  padding: 9px 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+#choices button {
+  display: flex;
+  align-items: baseline;
+  gap: 1.2em;
+  padding: 10px 19px;
+  width: 100%;
+  text-align: left;
+  outline-offset: -3px;
+  color: #9e9e9e;
+}
+#choices button[aria-current="true"] { color: var(--ink); background: #1b1b20; }
+#choices small { font-size: 13px; color: var(--quiet); }
+.tools { margin-left: auto; }
+.number { gap: .6em; cursor: text; }
+#seed {
+  outline: none;
+  width: calc(10ch + .65em);
+  min-height: 32px;
+  letter-spacing: .05em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#seed:focus { box-shadow: inset 0 -1px var(--line); }
+#shuffle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+}
+#instructions { margin-left: clamp(12px, 1.6vw, 32px); letter-spacing: .08em; }
+
+/* Word field */
+#field {
+  position: relative;
+  grid-row: 2;
+  place-self: center;
+  width: min(71vw, max(960px, 128svh), 1640px);
+  height: 100%;
+}
+#score-line, #candidates {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#score-line { pointer-events: none; }
+.word {
+  color: var(--ink);
+  font-size: calc(var(--word-size) * var(--scale, 1));
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: .045em;
+  text-indent: .045em;
+  text-align: center;
+  white-space: nowrap;
+}
+.candidate {
+  position: absolute;
+  width: max-content;
+  padding: 0 .78em;
+  min-width: 2.95em;
+  height: 2.34em;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.orbit {
+  position: absolute;
+  left: -.1em;
+  top: 50%;
+  width: calc(100% + .2em);
+  height: 2.44em;
+  translate: 0 -50%;
+  pointer-events: none;
+  /* Let the far side pass behind the type, with both tips still visible. */
+  mask-image:
+    linear-gradient(to right, #000 .49em, transparent .9em, transparent calc(100% - .9em), #000 calc(100% - .49em)),
+    linear-gradient(to bottom, #000 .55em, transparent .8em, transparent 1.65em, #000 1.86em);
+  opacity: 0;
+  scale: 1.12;
+  transition: opacity var(--fade, .16s ease), scale .18s cubic-bezier(.15,.7,.25,1);
+}
+.orbit svg { display: block; width: 100%; height: 100%; rotate: var(--tilt); }
+.candidate[aria-pressed="true"] .orbit { opacity: 1; scale: 1; }
+.candidate:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+.game.bridging:not(.settled) .word[data-index] {
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.word.away { visibility: hidden; }
+.word.dragging { z-index: 2; pointer-events: none; }
+.game.moving { cursor: grabbing; }
+
+/* All modes share the bottom controls. Only the bridge uses the row above. */
+#tray {
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+#rail, .chain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#rail {
+  position: relative;
+  width: min(100%, max(83vw, 940px), 1450px);
+  flex: 1;
+  min-height: 0;
+}
+.chain { width: 100%; }
+.slot, .endpoint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .24em .2em;
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+.slot { min-width: 2.85em; }
+.slot:empty::after {
+  content: "";
+  position: absolute;
+  inset: .18em 0;
+  border-radius: .18em;
+  background: rgb(228 230 255 / 9%);
+}
+.slot.target:empty::after { background: rgb(228 230 255 / 20%); }
+.link {
+  position: relative;
+  background-color: var(--line);
+  height: 1px;
+  min-width: 12px;
+  margin: 0 min(.64vw, 10px);
+  flex: 1 0 12px;
+}
+.link.longest { background-color: #dedede; --quiet: #dedede; }
+.measure {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.controls {
+  /* Keep the same centerline with or without the bridge above the buttons. */
+  height: 40px;
+  flex-shrink: 0;
+  margin-bottom: calc(var(--head) / 2 - 20px);
+  justify-content: center;
+  letter-spacing: .045em;
+  text-align: center;
+}
+.actions { gap: 2em; }
+#status:not(:empty) + .actions:has(button:not([hidden])) { margin-left: 2em; }
+.actions button { letter-spacing: .08em; }
+#status strong + span::before {
+  content: "·";
+  margin: 0 .85em;
+}
+
+/* Instructions */
+dialog {
+  width: min(500px, 93vw);
+  max-height: 92svh;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0 clamp(20px, 5vw, 42px) 34px;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: rgb(0 0 0 / 68%); }
+.dialog-head {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  background: var(--surface);
+  padding: 18px 0 8px;
+}
+h2 { font-size: 19px; letter-spacing: .1em; }
+.dialog-head button, .copy { font-size: 14px; }
+.copy { line-height: 1.85; color: #bdbdc2; }
+.copy h3 { margin: 20px 0 5px; font-size: 15px; color: var(--ink); }
+.copy h3:first-child { margin-top: 5px; }
+.copy p + p { margin-top: 4px; }
+.source { font-size: 13px; color: var(--quiet); }
+a { color: inherit; text-underline-offset: .2em; }
+
+@media (hover: hover) {
+  #choices button:hover { background: #222228; color: var(--ink); }
+  .candidate[aria-pressed="false"]:enabled:hover .orbit { --fade: .36s ease-in-out; opacity: .31; scale: 1.06; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit { transition: none; }
+}
+@media (max-width: 1050px) {
+  #field { width: 87%; }
+}
+@media (max-width: 960px) {
+  :root { --head: clamp(90px, 14svh, 126px); }
+  header {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    grid-template-rows: 56% 44%;
+  }
+  #hint {
+    position: static;
+    grid-area: 2 / 1 / 3 / -1;
+    transform: none;
+  }
+}
+@media (max-width: 840px) {
+  :root { --gutter: 3.4vw; --ui-size: clamp(13px, 3.55vw, 16px); }
+  #field { width: 93%; }
+  .controls { margin-bottom: calc(var(--band) * .35 - 20px); }
+  .slot { min-width: 2.5em; }
+  .link { margin: 0 .4vw; min-width: 8px; flex-basis: 8px; }
+}
+@media (min-width: 641px) and (max-width: 760px) {
+  .actions { gap: 1em; }
+  #status:not(:empty) + .actions:has(button:not([hidden])) { margin-left: 1em; }
+  #status strong + span::before { margin: 0 .4em; }
+}
+@media (max-width: 640px) {
+  :root { --word-size: clamp(16px, 4.8vw, 21px); --band: clamp(112px, 16svh, 154px); }
+  .game { min-height: 600px; }
+  h1 { font-size: 16px; letter-spacing: .11em; }
+  #mode { padding: 0 5px; gap: 7px; }
+  #modes { position: static; margin-left: clamp(10px, 3.6vw, 22px); }
+  #choices { top: 56%; font-size: 13px; }
+  #choices button { gap: 1em; padding-inline: 14px; }
+  #choices small { font-size: 12px; }
+  .number { gap: 3px; }
+  #instructions { margin-left: 6px; letter-spacing: 0; }
+  #shuffle { width: 30px; }
+  #shuffle svg { width: 16px; }
+  #field { width: 100%; }
+  .slot, .endpoint { padding: .2em .03em; letter-spacing: .01em; text-indent: .01em; }
+  .slot { min-width: 2.08em; }
+  .link { flex-basis: 6px; min-width: 6px; }
+  .measure { display: none; }
+  .controls {
+    flex-direction: column;
+    height: 68px;
+    margin-bottom: 0;
+    line-height: 22px;
+  }
+  #status:not(:empty) + .actions:has(button:not([hidden])) { margin: 0; }
+  .actions { gap: 2.5em; }
+}
+@media (max-width: 400px) {
+  #modes { margin-left: 6px; }
+  #mode { padding: 0 2px; gap: 5px; }
+  #instructions { margin-left: 1px; }
+  #shuffle { width: 25px; }
+}
+@media (max-width: 370px) {
+  h1 { font-size: 15px; }
+  #choices { font-size: 12px; }
+}
+@media (max-height: 620px) and (min-width: 641px) {
+  :root { --band: 94px; --head: 66px; }
+  .game { min-height: 450px; }
+  #field { width: 94%; }
+  .measure { top: 5px; font-size: 11px; }
+}
+  </style>
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
@@ -100,6 +495,1015 @@
       <p>距离和排名取决于所用的词向量。</p>
     </div>
   </dialog>
+
+  <!-- 星空 -->
+  <script>
+(() => {
+  "use strict";
+
+  const sky = document.getElementById("sky");
+  const ctx = sky.getContext("2d", { alpha: false });
+  if (!ctx) return;
+
+  // All twelve skies share the same distribution. Only the random seed changes.
+  const skyCount = 12;
+  function nextSky() {
+    const key = "semantometry.nextSky";
+    try {
+      const saved = Number(localStorage.getItem(key));
+      const index = Number.isInteger(saved) && saved >= 0 && saved < skyCount ? saved : 0;
+      localStorage.setItem(key, (index + 1) % skyCount);
+      return index;
+    } catch {
+      return Math.floor(Math.random() * skyCount);
+    }
+  }
+
+  const seed = Math.imul(nextSky() + 1, 0x9e3779b9);
+  let state = seed;
+  function random() {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  }
+
+  const grid = Float32Array.from({ length: 256 * 256 }, () => 2 * random() - 1);
+  function noise(x, y) {
+    const i = Math.floor(x), j = Math.floor(y);
+    const a = i & 255, b = (i + 1) & 255;
+    const c = (j & 255) << 8, d = ((j + 1) & 255) << 8;
+    x -= i;
+    y -= j;
+    x *= x * (3 - 2 * x);
+    y *= y * (3 - 2 * y);
+    const top = grid[c + a] * (1 - x) + grid[c + b] * x;
+    const bottom = grid[d + a] * (1 - x) + grid[d + b] * x;
+    return top * (1 - y) + bottom * y;
+  }
+
+  // Five pairs of vertical strips share star counts, never coordinates.
+  const strips = 10;
+
+  function nebula(width, height) {
+    const mist = document.createElement("canvas");
+    const step = Math.max(3, Math.sqrt(width * height / 160000));
+    const stripWidth = Math.ceil(width / (step * strips));
+    const w = mist.width = strips * stripWidth;
+    const h = mist.height = Math.ceil(height / step);
+    const brush = mist.getContext("2d");
+    const pixels = brush.createImageData(w, h);
+    const density = new Float32Array(w * h);
+    const tint = new Float32Array(w * h);
+    const lightSum = new Float64Array(w + 1);
+    const scale = 3.6 / Math.min(w, h);
+    for (let i = 0; i < w; i++) {
+      lightSum[i + 1] = lightSum[i];
+      for (let j = 0; j < h; j++) {
+        const u = (i - w / 2) * scale, v = (j - h / 2) * scale;
+        const dx = noise(u + 3.5, v + 17.2), dy = noise(u - 8.7, v - 4.3);
+        let x = u + .66 * dx, y = v + .66 * dy;
+        let light = .31 + .24 * dx;
+        let amplitude = .68;
+        for (let k = 0; k < 6; k++) {
+          light += amplitude * (.41 - Math.abs(noise(x, y)));
+          const next = 1.63 * x - 1.24 * y + 9.1;
+          y = 1.24 * x + 1.63 * y + 5.2;
+          x = next;
+          amplitude *= .57;
+        }
+        const p = i * h + j;
+        density[p] = Math.max(0, Math.min(1, light)) ** 3;
+        tint[p] = dy;
+        lightSum[i + 1] += density[p];
+      }
+    }
+
+    // Balance cloud light over sliding windows to avoid visible strip boundaries.
+    // Reuse the density array for cumulative star weights within each strip.
+    let total = 0;
+    for (let i = 0; i < w; i++) {
+      const a = Math.max(0, i - stripWidth), b = Math.min(w, i + stripWidth + 1);
+      const here = lightSum[b] - lightSum[a];
+      const opposite = lightSum[w - a] - lightSum[w - b];
+      const gain = Math.min(1.8, .5 + .5 * opposite / Math.max(1, here));
+      if (i % stripWidth === 0) total = 0;
+      for (let j = 0; j < h; j++) {
+        const p = i * h + j, pixel = 4 * (j * w + i);
+        const depth = Math.min(1, density[p] * gain);
+        pixels.data[pixel] = depth * (6 + 2 * tint[p]);
+        pixels.data[pixel + 1] = depth * (6 - tint[p]);
+        pixels.data[pixel + 2] = depth * 15;
+        pixels.data[pixel + 3] = 255;
+        const u = (i + .5) / w, v = (j + .5) / h;
+        const edge = Math.max(0, 1 - 5 * Math.min(u, 1 - u, v, 1 - v));
+        // Move some density inward while keeping the overall count similar.
+        const weight = 1.25 * (1 + edge * edge * (3 - 2 * edge));
+        total += weight * (.075 + .74 * depth);
+        density[p] = total;
+      }
+    }
+    brush.putImageData(pixels, 0, 0);
+    ctx.drawImage(mist, 0, 0, width, height);
+    return { density, w, h, span: stripWidth * h };
+  }
+
+  const starColors = [
+    "#92b9ff", "#bddcff", "#8ee4ed", "#b6abff",
+    "#d9b8ff", "#ffc0dc", "#ffba8d", "#ffe4af"
+  ];
+
+  function paint() {
+    const w = sky.clientWidth, h = sky.clientHeight;
+    if (!w || !h) return;
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(8400000 / (w * h)));
+    sky.width = Math.round(w * ratio);
+    sky.height = Math.round(h * ratio);
+    ctx.scale(sky.width / w, sky.height / h);
+    const cloud = nebula(w, h);
+    const { density, span } = cloud;
+    state = seed ^ 0x138ec297;
+
+    function star(start, size, color) {
+      let lo = start, hi = start + span - 1;
+      const pick = random() * density[hi];
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (density[mid] > pick) hi = mid;
+        else lo = mid + 1;
+      }
+      const x = (Math.floor(lo / cloud.h) + random()) * w / cloud.w;
+      const y = (lo % cloud.h + random()) * h / cloud.h;
+      if (size > .86) {
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, 4);
+        glow.addColorStop(0, color);
+        glow.addColorStop(1, color + "00");
+        ctx.globalAlpha = .09;
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - 4, y - 4, 8, 8);
+      }
+      ctx.globalAlpha = .095 + .27 * size;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, .43 + .51 * size, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+
+    const countScale = w * h / (60 * cloud.w * cloud.h);
+    for (let i = 0; i < strips / 2; i++) {
+      const left = i * span, right = (strips - 1 - i) * span;
+      const weight = (density[left + span - 1] + density[right + span - 1]) / 2;
+      const pairs = Math.round(weight * countScale);
+      for (let j = 0; j < pairs; j++) {
+        const size = random() ** 7;
+        const color = starColors[Math.floor(random() * starColors.length)];
+        star(left, size, color);
+        star(right, size, color);
+      }
+    }
+  }
+
+  let resize;
+  new ResizeObserver(() => {
+    clearTimeout(resize);
+    resize = setTimeout(paint, resize ? 100 : 0);
+  }).observe(sky);
+})();
+  </script>
+
+  <script src="lexicon-int8.js"></script>
+
+  <!-- 计分 -->
+  <script>
+(() => {
+  "use strict";
+
+  const N = 20;
+  const sizes = {
+    bridge: 5, center: 1, isolated: 1, nearest: 2, diameter: 2,
+    cluster: 5, disperse: 5, cover: 5, split: 10
+  };
+
+  // Every score compares its worst edge first. A negative result favors a.
+  function compare(a, b, length = a.length) {
+    for (let i = 0; i < length; i++) {
+      if (a[i] !== b[i]) return a[i] - b[i];
+    }
+    return 0;
+  }
+
+  function bridge(d, group, limit) {
+    const path = [...group, N + 1];
+    const legs = new Array(path.length);
+    let score = limit;
+    let order = null;
+
+    function extend(depth, from) {
+      const last = depth === group.length;
+      const end = last ? path.length : group.length;
+      for (let j = depth; j < end; j++) {
+        const to = path[j];
+        const distance = d[from][to];
+        if (score && distance > score[0]) continue;
+
+        // Inserting more edges can only worsen a descending score prefix.
+        let pos = depth;
+        while (pos > 0 && legs[pos - 1] < distance) {
+          legs[pos] = legs[pos - 1];
+          pos--;
+        }
+        legs[pos] = distance;
+        const cmp = score ? compare(legs, score, depth + 1) : -1;
+        if (last) {
+          if (cmp < 0) {
+            score = legs.slice();
+            order = path.slice(0, depth);
+          }
+        } else if (cmp <= 0) {
+          path[j] = path[depth];
+          path[depth] = to;
+          extend(depth + 1, to);
+          path[depth] = path[j];
+          path[j] = to;
+        }
+        for (let i = pos; i < depth; i++) legs[i] = legs[i + 1];
+      }
+    }
+
+    extend(0, N);
+    return order ? { order, score } : null;
+  }
+
+  function maskOf(group) {
+    let mask = 0;
+    for (const i of group) mask |= 1 << i;
+    return mask;
+  }
+
+  // A cut with fewer crossings at the first differing distance wins.
+  // Group equal distances so index order never breaks a tie.
+  function cuts(d) {
+    const edges = [];
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        edges.push({ distance: d[i][j], pair: (1 << i) | (1 << j) });
+      }
+    }
+    edges.sort((a, b) => a.distance - b.distance);
+
+    function crosses(mask, pair) {
+      const side = mask & pair;
+      return side !== 0 && side !== pair;
+    }
+
+    function compareCuts(a, b) {
+      let i = 0;
+      while (i < edges.length) {
+        const distance = edges[i].distance;
+        let difference = 0;
+        do {
+          const pair = edges[i++].pair;
+          if (crosses(a, pair)) difference++;
+          if (crosses(b, pair)) difference--;
+        } while (i < edges.length && edges[i].distance === distance);
+        if (difference) return difference;
+      }
+      return 0;
+    }
+
+    return {
+      compare: compareCuts,
+      value: mask => edges.find(edge => crosses(mask, edge.pair)).distance
+    };
+  }
+
+  function solve(mode, distances, selection) {
+    const size = sizes[mode];
+    const cut = mode === "split" ? cuts(distances) : null;
+    // Negating the maximizing modes gives the same worst-first, minimize rule.
+    const sign = ["isolated", "diameter", "disperse"].includes(mode) ? -1 : 1;
+    const compareScores = cut ? cut.compare : compare;
+    const valueOf = cut ? cut.value : score => sign * score[0];
+
+    function evaluate(group, limit) {
+      if (mode === "bridge") return bridge(distances, group, limit);
+      if (cut) return { order: group, score: maskOf(group) };
+
+      const score = [];
+      if (size === 1) {
+        const i = group[0];
+        for (let j = 0; j < N; j++) {
+          if (i !== j) score.push(sign * distances[i][j]);
+        }
+      } else if (mode === "cover") {
+        const mask = maskOf(group);
+        for (let i = 0; i < N; i++) {
+          if (mask & (1 << i)) continue;
+          let nearest = Infinity;
+          for (const j of group) nearest = Math.min(nearest, distances[i][j]);
+          if (limit && nearest > limit[0]) return null;
+          score.push(nearest);
+        }
+      } else {
+        for (let i = 0; i < size; i++) {
+          for (let j = i + 1; j < size; j++) {
+            const a = group[i], b = group[j];
+            const cost = sign * distances[Math.min(a, b)][Math.max(a, b)];
+            if (limit && cost > limit[0]) return null;
+            score.push(cost);
+          }
+        }
+      }
+      score.sort((a, b) => b - a);
+      return { order: group, score };
+    }
+
+    const player = selection === undefined ? null : evaluate(selection.slice());
+    let best = player;
+    let rank = 1, total = 0;
+    const group = new Array(size);
+    function enumerate(depth, start) {
+      if (depth === size) {
+        total++;
+        // Ranking needs every group better than the player, even after finding a new best.
+        const result = evaluate(group, (player ?? best)?.score);
+        if (!result) return;
+        if (player) {
+          if (compareScores(result.score, player.score) >= 0) return;
+          rank++;
+        }
+        if (!best || compareScores(result.score, best.score) < 0) {
+          best = { order: result.order.slice(), score: result.score };
+        }
+        return;
+      }
+      for (let i = start; i <= N - (size - depth); i++) {
+        group[depth] = i;
+        enumerate(depth + 1, i + 1);
+      }
+    }
+
+    // Only the side containing candidate 0 represents each unordered split.
+    if (cut) group[0] = 0;
+    enumerate(cut ? 1 : 0, cut ? 1 : 0);
+
+    const bestValue = valueOf(best.score);
+    if (!player) return { best: best.order, bestValue };
+    return {
+      order: player.order, rank, total, best: best.order,
+      value: valueOf(player.score), bestValue
+    };
+  }
+
+  window.SemanticScoring = { solve };
+})();
+  </script>
+
+  <!-- 选词与布局 -->
+  <script>
+(() => {
+  "use strict";
+
+  // Independent random streams keep word selection separate from layout.
+  function randomFrom(seed, salt = 0) {
+    // Read the high bits before XOR truncates the seed to 32 bits. Each
+    // block gets a distinct odd step, with the original step for old seeds.
+    const high = Math.floor(seed / 0x100000000);
+    const step = 0x6d2b79f5 + 2 * high;
+    let state = seed ^ salt;
+    return () => {
+      state = (state + step) | 0;
+      let n = Math.imul(state ^ (state >>> 15), 1 | state);
+      n ^= n + Math.imul(n ^ (n >>> 7), 61 | n);
+      return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function unitVector(lexicon, index) {
+    const bytes = atob(lexicon.vectors[index]);
+    const row = new Float64Array(lexicon.dimensions);
+    let squared = 0;
+    for (let k = 0; k < row.length; k++) {
+      const byte = bytes.charCodeAt(k);
+      row[k] = byte < 128 ? byte : byte - 256;
+      squared += row[k] * row[k];
+    }
+    const norm = Math.sqrt(squared);
+    for (let k = 0; k < row.length; k++) row[k] /= norm;
+    return row;
+  }
+
+  function appearance([hue, light, chroma, opacity, scale, dx, dy, radial]) {
+    const color = `oklch(${light} ${chroma} ${hue} / ${opacity})`;
+    return { color, scale, dx, dy, radial };
+  }
+
+  function draw(seed, lexicon) {
+    const random = randomFrom(seed);
+    const tilt = randomFrom(seed, 0x4af37d);
+    const pool = Array.from(lexicon.words.keys());
+    const words = [], styles = [], vectors = [], distances = [];
+    for (let i = 0; i < 22; i++) {
+      const j = i + Math.floor(random() * (pool.length - i));
+      const index = pool[j];
+      pool[j] = pool[i];
+      words.push(lexicon.words[index]);
+      styles.push({ ...appearance(lexicon.styles[index]), tilt: tilt() * 6 - 3 });
+      const row = unitVector(lexicon, index);
+      vectors.push(row);
+      distances.push(new Float64Array(22));
+      for (let other = 0; other < i; other++) {
+        let dot = 0;
+        for (let k = 0; k < row.length; k++) dot += row[k] * vectors[other][k];
+        distances[i][other] = distances[other][i] = 1 - dot;
+      }
+    }
+    return { words, styles, distances };
+  }
+
+  // The field is measured in units of the largest label. Any word can occupy
+  // any point if the centers are at least one unit apart on either axis.
+  function anchors(count, width, height, random) {
+    const points = [];
+    const spacing = Math.max(1, .8 * Math.sqrt(width * height / count));
+    for (let i = 0; i < count; i++) {
+      let point, best = 0;
+      for (let trial = 0; trial < 48; trial++) {
+        const x = .5 + random() * (width - 1);
+        const y = .5 + random() * (height - 1);
+        let gap = Math.min(x, width - x, y, height - y) + spacing / 2;
+        for (const p of points) {
+          gap = Math.min(gap, Math.max(Math.abs(x - p.x), Math.abs(y - p.y)));
+          if (gap <= best) break;
+        }
+        if (gap > best) {
+          best = gap;
+          point = { x, y };
+        }
+        if (best >= spacing) break;
+      }
+      if (best < 1) return looseRows(count, width, height, random);
+      points.push(point);
+    }
+    return points;
+  }
+
+  // Tight screens get a jittered set of points before any words are assigned.
+  function looseRows(count, width, height, random) {
+    const minRows = Math.ceil(count / Math.max(1, Math.floor(width)));
+    const ideal = Math.round(Math.sqrt(count * height / width));
+    const rows = Math.min(count, Math.max(minRows, Math.min(Math.floor(height), ideal)));
+    const stepY = height / rows;
+    const points = [];
+    for (let row = 0; row < rows; row++) {
+      const cols = Math.round((count - points.length) / (rows - row));
+      const stepX = width / cols;
+      for (let col = 0; col < cols; col++) {
+        points.push({
+          x: (col + .5) * stepX + (random() - .5) * Math.max(0, stepX - 1),
+          y: (row + .5) * stepY + (random() - .5) * Math.max(0, stepY - 1)
+        });
+      }
+    }
+    return points;
+  }
+
+  function scatter(field, seed, styles) {
+    const width = field.clientWidth, height = field.clientHeight;
+    if (!width || !height) return;
+    const items = Array.from(field.children, (element, i) => {
+      const w = element.offsetWidth, h = element.offsetHeight;
+      const { dx, dy, radial } = styles[i];
+      return { element, w, h, dx, dy, radial, strength: dx * dx + dy * dy + radial * radial };
+    });
+    const columns = width / (Math.max(...items.map(item => item.w)) + 1);
+    const rows = height / (Math.max(...items.map(item => item.h)) + 1);
+    // Only shrink on screens too small even for tightly packed rows.
+    const needed = Math.ceil(items.length / Math.max(1, Math.floor(columns)));
+    const fit = Math.min(1, columns, rows / needed);
+    const generate = fit < 1 ? looseRows : anchors;
+    const points = generate(items.length, columns, rows, randomFrom(seed, 0x82f90437));
+    const free = points.map(point => {
+      const x = 2 * point.x / columns - 1, y = 2 * point.y / rows - 1;
+      return { x, y, radius: 2 * Math.max(Math.abs(x), Math.abs(y)) - 1 };
+    });
+
+    // Strong preferences choose first. Only the pool of free points changes.
+    items.sort((a, b) => b.strength - a.strength);
+    for (const item of items) {
+      let best = -Infinity, index = 0;
+      for (let i = 0; i < free.length; i++) {
+        const p = free[i];
+        const score = item.dx * p.x + item.dy * p.y + item.radial * p.radius;
+        if (score > best) {
+          best = score;
+          index = i;
+        }
+      }
+      const [point] = free.splice(index, 1);
+      item.element.style.scale = fit < 1 ? fit : "";
+      item.element.style.left = ((point.x + 1) * width - item.w) / 2 + "px";
+      item.element.style.top = ((point.y + 1) * height - item.h) / 2 + "px";
+    }
+  }
+
+  window.SemanticBoard = { draw, scatter };
+})();
+  </script>
+
+  <!-- 游戏交互 -->
+  <script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const game = document.querySelector(".game");
+  const field = $("candidates"), rail = $("rail"), tray = $("tray");
+  const seedInput = $("seed"), modeButton = $("mode"), choices = $("choices");
+  const seedDigits = seedInput.maxLength;
+  const status = $("status");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const modes = {
+    center:   { name: "中心", size: 1, hint: "选一个词，让离它最远的词也尽量近", metric: "最远距离",
+                rule: "选一个词，它到其余词的最大距离越小越好。" },
+    isolated: { name: "孤点", size: 1, hint: "选一个词，让离它最近的词也尽量远", metric: "最近距离",
+                rule: "选一个词，它到其余词的最小距离越大越好。" },
+    nearest:  { name: "最近", size: 2, hint: "找到最近的两个词", metric: "距离",
+                rule: "找出最近的两个词。" },
+    diameter: { name: "直径", size: 2, hint: "找到最远的两个词", metric: "距离",
+                rule: "找出最远的两个词。" },
+    bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
+                rule: "选五个词连接两端，提交后自动排序。最长的一段越短越好。" },
+    cluster:  { name: "聚集", size: 5, hint: "选五个词，让最远的一对尽量近", metric: "组内最大距离",
+                rule: "选出的五个词两两配对，最大距离越小越好。" },
+    disperse: { name: "离散", size: 5, hint: "选五个词，让最近的一对尽量远", metric: "组内最小距离",
+                rule: "选出的五个词两两配对，最小距离越大越好。" },
+    cover:    { name: "覆盖", size: 5, hint: "选五个词，让其余词都靠近某个已选词", metric: "覆盖半径",
+                rule: "选五个词，其余各词与最近的已选词配对。最大距离就是覆盖半径，越小越好。" },
+    split:    { name: "分割", size: 10, hint: "选十个词，让跨组最近的一对尽量远", metric: "跨组最短距离",
+                rule: "选十个词，每个都与所有未选词配对。100 对中，最短距离越大越好。" },
+    answer:   { name: "测距", size: 2, hint: "任选两个词查看距离",
+                rule: "任选两词查看距离，搭桥的端点也可选。" }
+  };
+
+  let puzzle, seed, mode = "bridge";
+  const progress = new Map();
+  let slots, result, preview;
+  let drag = null;
+
+  function make(tag, className = "", text = "") {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    element.textContent = text;
+    return element;
+  }
+
+  function makeWord(tag, kind, index) {
+    const word = make(tag, "word " + kind);
+    if (index !== null) {
+      const { color, scale } = puzzle.styles[index];
+      word.textContent = puzzle.words[index];
+      word.style.color = color;
+      word.style.setProperty("--scale", scale);
+      if (kind !== "endpoint") word.dataset.index = index;
+    }
+    return word;
+  }
+
+  function parseSeed(value) {
+    return value.length <= seedDigits && /^\d+$/.test(value) ? Number(value) : null;
+  }
+
+  function showSeed() {
+    seedInput.value = String(seed).padStart(seedDigits, "0");
+  }
+
+  function randomSeed() {
+    let number;
+    do { number = Math.floor(Math.random() * 10 ** seedDigits); } while (number === seed);
+    return number;
+  }
+
+  function start(number) {
+    cancelDrag();
+    progress.clear();
+    const firstDraw = !puzzle;
+    seed = number;
+    puzzle = SemanticBoard.draw(seed, window.SemanticLexicon);
+    showSeed();
+    const hash = "#" + seedInput.value;
+    if (location.hash !== hash) location.replace(hash);
+
+    field.replaceChildren();
+    // Reserve both endpoints in the layout so showing them in distance mode
+    // never moves the other twenty words.
+    puzzle.words.forEach((_, i) => {
+      const label = makeWord("button", "candidate", i);
+      label.style.setProperty("--tilt", puzzle.styles[i].tilt + "deg");
+      label.append($("orbit").content.cloneNode(true));
+      field.append(label);
+    });
+    showMode();
+    // The initial ResizeObserver callback already lays out the first puzzle.
+    if (!firstDraw) SemanticBoard.scatter(field, seed, puzzle.styles);
+  }
+
+  function showMode() {
+    cancelDrag();
+    const saved = progress.get(mode);
+    const bridge = mode === "bridge";
+    $("mode-name").textContent = modes[mode].name;
+    $("hint").textContent = modes[mode].hint;
+    game.classList.toggle("bridging", bridge);
+    rail.hidden = !bridge;
+    slots = saved?.slots ?? Array(modes[mode].size).fill(null);
+    result = saved?.result ?? null;
+    preview = saved?.preview ?? null;
+    render();
+  }
+
+  function reset() {
+    progress.delete(mode);
+    showMode();
+  }
+
+  function locked() {
+    return !!(result || preview);
+  }
+
+  function slot(i, index) {
+    const label = makeWord("span", "slot", index);
+    label.dataset.slot = i;
+    return label;
+  }
+
+  function formatDistance(distance) {
+    return (distance * 10000).toFixed(0);
+  }
+
+  function scoreValue() {
+    return preview ? preview.bestValue : result.value;
+  }
+
+  // Match the exact score before rounding, using only eligible word pairs.
+  function scorePair() {
+    if (!locked() || mode === "bridge") return;
+    const selected = preview ? preview.best : result.order;
+    const value = scoreValue();
+    const within = ["nearest", "diameter", "cluster", "disperse"].includes(mode);
+    for (const a of selected) {
+      for (let b = 0; b < 20; b++) {
+        if (a === b || puzzle.distances[a][b] !== value || selected.includes(b) !== within) continue;
+        if (mode === "cover" && selected.some(i => puzzle.distances[i][b] < value)) continue;
+        return [a, b];
+      }
+    }
+  }
+
+  function drawScoreLine() {
+    const canvas = $("score-line");
+    const pair = scorePair();
+    canvas.hidden = !pair;
+    if (!pair) return;
+
+    const box = field.getBoundingClientRect();
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(box.width * scale);
+    canvas.height = Math.round(box.height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.translate(-box.left, -box.top);
+    const [from, to] = pair.map(i => center(field.children[i]));
+    ctx.strokeStyle = "rgba(255, 255, 255, .20)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+
+    // Keep only the two endpoint labels clear.
+    for (const i of pair) {
+      const { left, top, width, height } = field.children[i].getBoundingClientRect();
+      const pad = height * .22;
+      ctx.clearRect(left + pad, top + pad, width - 2 * pad, height - 2 * pad);
+    }
+  }
+
+  function link(a, b) {
+    const line = make("span", "link");
+    if (locked()) {
+      const distance = puzzle.distances[a][b];
+      line.classList.toggle("longest", distance === scoreValue());
+      line.append(make("span", "measure", formatDistance(distance)));
+    }
+    return line;
+  }
+
+  function drawRail(selected) {
+    const chain = make("div", "chain");
+    chain.append(makeWord("span", "endpoint", 20));
+    selected.forEach((index, i) => {
+      chain.append(link(i ? selected[i - 1] : 20, index), slot(i, index));
+    });
+    chain.append(link(selected[4], 21), makeWord("span", "endpoint", 21));
+    rail.replaceChildren(chain);
+  }
+
+  // Keep the entire bridge on one line. Only reduce the tray type if the
+  // measured labels still overflow after the connecting lines have shrunk.
+  function fitRail() {
+    if (rail.hidden) return;
+    rail.style.removeProperty("--word-size");
+    const labels = Array.from(rail.querySelectorAll(".word"));
+    if (labels.length < 2) return;
+    const first = labels[0], last = labels[labels.length - 1];
+    const overflow = last.offsetLeft + last.offsetWidth - first.offsetLeft - rail.clientWidth;
+    if (overflow <= 1) return;
+    const width = labels.reduce((sum, label) => sum + label.offsetWidth, 0);
+    const size = parseFloat(getComputedStyle(first).fontSize) / puzzle.styles[20].scale;
+    rail.style.setProperty("--word-size", size * (width - overflow - 3) / width + "px");
+  }
+
+  function drawStatus() {
+    const spec = modes[mode];
+    const complete = !slots.includes(null);
+    $("submit").hidden = locked() || !complete || mode === "answer";
+    $("retry").hidden = !result || !!preview;
+    $("compare").hidden = mode === "answer" || result?.rank === 1;
+    $("compare").textContent = preview ? "返回" : "查看答案";
+    if (mode === "answer" && complete) {
+      status.textContent = "距离 " + formatDistance(puzzle.distances[slots[0]][slots[1]]);
+      return;
+    }
+    if (!locked()) {
+      status.replaceChildren();
+      return;
+    }
+    const value = scoreValue();
+    const rank = preview ? "最优解" :
+      "第 " + result.rank.toLocaleString("zh-CN") + " 名 / " + result.total.toLocaleString("zh-CN");
+    status.replaceChildren(make("strong", "", rank), make("span", "", spec.metric + " " + formatDistance(value)));
+  }
+
+  function render() {
+    const selected = preview?.best ?? result?.order ?? slots;
+    const bridge = mode === "bridge";
+    game.classList.toggle("settled", locked());
+    for (const word of field.children) {
+      const index = Number(word.dataset.index);
+      const chosen = selected.includes(index);
+      word.classList.toggle("away", (index >= 20 && mode !== "answer") || (bridge && chosen));
+      word.disabled = locked();
+      word.tabIndex = bridge ? -1 : 0;
+      if (bridge) word.removeAttribute("aria-pressed");
+      else word.setAttribute("aria-pressed", chosen);
+    }
+    if (bridge) {
+      drawRail(selected);
+      fitRail();
+    } else {
+      rail.replaceChildren();
+    }
+    drawScoreLine();
+    drawStatus();
+  }
+
+  field.addEventListener("click", event => {
+    if (mode === "bridge" || locked()) return;
+    const word = event.target.closest(".candidate");
+    if (!word) return;
+    const index = Number(word.dataset.index);
+    const position = slots.indexOf(index);
+    const free = slots.indexOf(null);
+    if (position >= 0) slots[position] = null;
+    else if (free >= 0) slots[free] = index;
+    else if (slots.length === 1) slots[0] = index;
+    else if (mode === "answer") slots = [slots[1], index];
+    else return;
+    render();
+  });
+
+  // Use viewport coordinates so a word can fly between the field and the tray.
+  function center(element) {
+    const box = element.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  }
+
+  function glide(element, from, to) {
+    const dx = from.x - to.x, dy = from.y - to.y;
+    if (reducedMotion.matches || Math.hypot(dx, dy) < 2) return;
+    return element.animate(
+      [{ translate: dx + "px " + dy + "px" }, { translate: "0 0" }],
+      { duration: 290, easing: "cubic-bezier(.2,.72,.28,1)" }
+    );
+  }
+
+  function submit() {
+    if (drag || locked() || mode === "answer" || slots.includes(null)) return;
+    const positions = new Map();
+    for (const item of rail.querySelectorAll(".slot")) {
+      positions.set(item.dataset.index, center(item));
+    }
+    result = SemanticScoring.solve(mode, puzzle.distances, slots);
+    render();
+    if (mode === "bridge") {
+      for (const item of rail.querySelectorAll(".slot")) {
+        glide(item, positions.get(item.dataset.index), center(item));
+      }
+    }
+  }
+
+  $("submit").addEventListener("click", submit);
+  $("retry").addEventListener("click", reset);
+  $("compare").addEventListener("click", () => {
+    if (drag || mode === "answer") return;
+    // Keep the player's slots and any submitted result intact while viewing the solution.
+    preview = preview ? null : (result ?? SemanticScoring.solve(mode, puzzle.distances));
+    render();
+  });
+
+  // Move the label itself. Its original layout box stays reserved so that
+  // taking a word never shifts the other words or changes its return point.
+  game.addEventListener("pointerdown", event => {
+    if (mode !== "bridge" || !event.isPrimary || event.button !== 0 || drag || locked()) return;
+    const word = event.target.closest(".word[data-index]");
+    if (!word) return;
+    for (const motion of word.getAnimations()) motion.cancel();
+    drag = {
+      id: event.pointerId, source: word, index: Number(word.dataset.index),
+      from: Number(word.dataset.slot ?? -1), moving: false,
+      startX: event.clientX, startY: event.clientY
+    };
+    game.setPointerCapture(event.pointerId);
+  });
+
+  function dropAt(x, y) {
+    const area = tray.getBoundingClientRect();
+    if (x < 0 || x > window.innerWidth || y > area.bottom) return null;
+    if (y < area.top) return drag.from >= 0 && y >= field.getBoundingClientRect().top ? field : null;
+    const direct = document.elementFromPoint(x, y)?.closest(".slot");
+    if (direct || drag.from >= 0) return direct;
+    const empty = rail.querySelectorAll(".slot:empty");
+    let closest = null, distance = Infinity;
+    for (const slot of empty) {
+      const point = center(slot);
+      const gap = Math.hypot(point.x - x, point.y - y);
+      if (gap < distance) {
+        closest = slot;
+        distance = gap;
+      }
+    }
+    return closest;
+  }
+
+  game.addEventListener("pointermove", event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const x = event.clientX, y = event.clientY;
+    const dx = x - drag.startX, dy = y - drag.startY;
+    if (!drag.moving) {
+      if (Math.hypot(dx, dy) < 5) return;
+      drag.moving = true;
+      game.classList.add("moving");
+      drag.source.classList.add("dragging");
+    }
+    drag.source.style.translate = dx + "px " + dy + "px";
+    drag.target?.classList.remove("target");
+    drag.target = dropAt(x, y);
+    drag.target?.classList.add("target");
+  });
+
+  function cancelDrag() {
+    if (!drag) return;
+    game.classList.remove("moving");
+    drag.source.classList.remove("dragging");
+    drag.source.style.removeProperty("translate");
+    drag.target?.classList.remove("target");
+    drag = null;
+  }
+
+  function settleWord(index, origin) {
+    const word = game.querySelector('.word:not(.away)[data-index="' + index + '"]');
+    glide(word, origin, center(word));
+  }
+
+  game.addEventListener("pointerup", event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    if (!drag.moving) return cancelDrag();
+    const { source, index, from } = drag;
+    const origin = center(source);
+    const target = dropAt(event.clientX, event.clientY);
+    cancelDrag();
+    if (!target) return glide(source, origin, center(source));
+    const to = target === field ? -1 : Number(target.dataset.slot);
+    const other = to < 0 ? null : slots[to];
+    const otherOrigin = other === null ? null : center(target);
+    if (from >= 0) slots[from] = other;
+    if (to >= 0) slots[to] = index;
+    render();
+    settleWord(index, origin);
+    if (other !== null) settleWord(other, otherOrigin);
+  });
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    game.addEventListener(type, event => {
+      if (drag?.id === event.pointerId) cancelDrag();
+    });
+  }
+
+  function menu(open) {
+    choices.hidden = !open;
+    modeButton.setAttribute("aria-expanded", open);
+    if (open) choices.querySelector('[aria-current="true"]').focus();
+  }
+
+  for (const [key, spec] of Object.entries(modes)) {
+    const option = make("button", "", spec.name);
+    option.append(make("small", "", spec.hint));
+    option.setAttribute("aria-current", mode === key);
+    option.addEventListener("click", () => {
+      menu(false);
+      modeButton.focus();
+      if (key === mode) return;
+      choices.querySelector('[aria-current="true"]').setAttribute("aria-current", "false");
+      option.setAttribute("aria-current", "true");
+      progress.set(mode, { slots, result, preview });
+      mode = key;
+      showMode();
+    });
+    choices.append(option);
+  }
+  modeButton.addEventListener("click", () => menu(choices.hidden));
+  $("modes").addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      menu(false);
+      modeButton.focus();
+    }
+    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    if (choices.hidden) return menu(true);
+    const buttons = Array.from(choices.children);
+    const i = buttons.indexOf(document.activeElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    buttons[(i + step + buttons.length) % buttons.length].focus();
+  });
+  for (const type of ["pointerdown", "focusin"]) {
+    document.addEventListener(type, event => {
+      if (!choices.hidden && !$("modes").contains(event.target)) menu(false);
+    });
+  }
+  $("instructions").addEventListener("click", () => {
+    const spec = modes[mode];
+    $("rule-title").textContent = spec.name;
+    $("rule").textContent = spec.rule;
+    $("operation").textContent = mode === "bridge" ? "拖到底部选中，拖回上方取消。" : "点词选中，再点取消。";
+    const scoring = $("scoring");
+    scoring.hidden = spec.size === 2;
+    scoring.textContent = ["isolated", "disperse", "split"].includes(mode)
+      ? "若相同，再比第二短的距离，依此类推。"
+      : "若相同，再比第二长的距离，依此类推。";
+    $("help").showModal();
+    $("help").scrollTop = 0;
+  });
+  $("help").addEventListener("click", event => {
+    const bounds = $("help").getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) $("help").close();
+  });
+
+  const lexicon = window.SemanticLexicon;
+  if (lexicon?.encoding !== "int8" || lexicon.vectors.length !== lexicon.words.length) {
+    modeButton.disabled = seedInput.disabled = $("shuffle").disabled = true;
+    status.textContent = "词库加载失败，请确认 lexicon-int8.js 与游戏放在一起。";
+    return;
+  }
+  $("shuffle").addEventListener("click", () => start(randomSeed()));
+  seedInput.addEventListener("focus", () => seedInput.select());
+  seedInput.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Enter" && parseSeed(seedInput.value) === seed) reset();
+    if (event.key === "Escape") showSeed();
+    if (event.key === "Enter" || event.key === "Escape") seedInput.blur();
+  });
+  seedInput.addEventListener("blur", () => {
+    const next = parseSeed(seedInput.value.trim());
+    if (next !== null && next !== seed) start(next);
+    else showSeed();
+  });
+  function seedFromHash() {
+    return parseSeed(location.hash.slice(1)) ?? randomSeed();
+  }
+  window.addEventListener("hashchange", () => {
+    const next = seedFromHash();
+    if (next !== seed) start(next);
+  });
+  start(seedFromHash());
+  new ResizeObserver(() => {
+    SemanticBoard.scatter(field, seed, puzzle.styles);
+    fitRail();
+    drawScoreLine();
+  }).observe(field);
+})();
+  </script>
 </body>
 </html>
 
