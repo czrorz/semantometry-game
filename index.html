@@ -30,7 +30,6 @@
 html, body, #choices, #help { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 body { margin: 0; }
-.symbols { position: absolute; }
 #sky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 h1, h2, h3, p { margin: 0; }
@@ -198,24 +197,24 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   align-items: center;
   justify-content: center;
 }
-.orbit {
+.candidate::before {
+  content: "";
   position: absolute;
-  left: -.1em;
+  box-sizing: border-box;
+  left: 0;
   top: 50%;
-  width: calc(100% + .2em);
-  height: 2.44em;
+  width: 100%;
+  height: 1.86em;
   translate: 0 -50%;
+  border: 2px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+  filter: blur(1.2px);
   pointer-events: none;
-  /* Let the far side pass behind the type, with both tips still visible. */
-  mask-image:
-    linear-gradient(to right, #000 .49em, transparent .9em, transparent calc(100% - .9em), #000 calc(100% - .49em)),
-    linear-gradient(to bottom, #000 .55em, transparent .8em, transparent 1.65em, #000 1.86em);
   opacity: 0;
   scale: 1.12;
   transition: opacity var(--fade, .16s ease), scale .18s cubic-bezier(.15,.7,.25,1);
 }
-.orbit svg { display: block; width: 100%; height: 100%; rotate: var(--tilt); }
-.candidate[aria-pressed="true"] .orbit { opacity: 1; scale: 1; }
+.candidate[aria-pressed="true"]::before { opacity: 1; scale: 1; }
 .candidate:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 .game.bridging:not(.settled) .word[data-index] {
   cursor: grab;
@@ -261,9 +260,8 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   position: absolute;
   inset: .18em 0;
   border-radius: .18em;
-  background: rgb(228 230 255 / 9%);
+  background: #151517;
 }
-.slot.target:empty::after { background: rgb(228 230 255 / 20%); }
 .link {
   position: relative;
   background-color: var(--line);
@@ -329,10 +327,10 @@ a { color: inherit; text-underline-offset: .2em; }
 
 @media (hover: hover) {
   #choices button:hover { background: #222228; color: var(--ink); }
-  .candidate[aria-pressed="false"]:enabled:hover .orbit { --fade: .36s ease-in-out; opacity: .31; scale: 1.06; }
+  .candidate[aria-pressed="false"]:enabled:hover::before { --fade: .36s ease-in-out; opacity: .31; scale: 1.06; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .orbit { transition: none; }
+  .candidate::before { transition: none; }
 }
 @media (max-width: 1050px) {
   #field { width: 87%; }
@@ -409,32 +407,6 @@ a { color: inherit; text-underline-offset: .2em; }
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
-  <svg width="0" height="0" class="symbols" aria-hidden="true">
-    <defs>
-      <linearGradient id="silver">
-        <stop stop-color="#fff" stop-opacity=".85"/>
-        <stop offset=".18" stop-color="#fff" stop-opacity=".38"/>
-        <stop offset=".58" stop-color="#fff" stop-opacity=".95"/>
-        <stop offset=".88" stop-color="#fff" stop-opacity=".48"/>
-        <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
-      </linearGradient>
-      <g id="rings" fill="none" stroke="#fff">
-        <ellipse cx="60" cy="32" rx="58" ry="20.5"
-          stroke-opacity=".45" stroke-width=".8" vector-effect="non-scaling-stroke"/>
-        <ellipse cx="60" cy="32" rx="54" ry="18"
-          stroke-opacity=".54" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-        <path d="M6 32 A54 18 0 0 1 114 32" stroke="url(#silver)" stroke-opacity=".45"
-          stroke-width=".9" vector-effect="non-scaling-stroke"/>
-        <path d="M6 32 A54 18 0 0 0 114 32" stroke="url(#silver)"
-          stroke-width="1.25" vector-effect="non-scaling-stroke"/>
-      </g>
-    </defs>
-  </svg>
-  <template id="orbit">
-    <span class="orbit" aria-hidden="true">
-      <svg viewBox="0 0 120 64" preserveAspectRatio="none"><use href="#rings"/></svg>
-    </span>
-  </template>
 
   <main class="game">
     <header>
@@ -815,7 +787,6 @@ a { color: inherit; text-underline-offset: .2em; }
 
   function draw(seed, lexicon) {
     const random = randomFrom(seed);
-    const tilt = randomFrom(seed, 0x4af37d);
     const pool = Array.from(lexicon.words.keys());
     const words = [], styles = [], vectors = [], distances = [];
     for (let i = 0; i < 22; i++) {
@@ -823,7 +794,7 @@ a { color: inherit; text-underline-offset: .2em; }
       const index = pool[j];
       pool[j] = pool[i];
       words.push(lexicon.words[index]);
-      styles.push({ ...appearance(lexicon.styles[index]), tilt: tilt() * 6 - 3 });
+      styles.push(appearance(lexicon.styles[index]));
       const row = unitVector(lexicon, index);
       vectors.push(row);
       distances.push(new Float64Array(22));
@@ -1015,8 +986,6 @@ a { color: inherit; text-underline-offset: .2em; }
     // never moves the other twenty words.
     puzzle.words.forEach((_, i) => {
       const label = makeWord("button", "candidate", i);
-      label.style.setProperty("--tilt", puzzle.styles[i].tilt + "deg");
-      label.append($("orbit").content.cloneNode(true));
       field.append(label);
     });
     showMode();
@@ -1283,9 +1252,6 @@ a { color: inherit; text-underline-offset: .2em; }
       drag.source.classList.add("dragging");
     }
     drag.source.style.translate = dx + "px " + dy + "px";
-    drag.target?.classList.remove("target");
-    drag.target = dropAt(x, y);
-    drag.target?.classList.add("target");
   });
 
   function cancelDrag() {
@@ -1293,7 +1259,6 @@ a { color: inherit; text-underline-offset: .2em; }
     game.classList.remove("moving");
     drag.source.classList.remove("dragging");
     drag.source.style.removeProperty("translate");
-    drag.target?.classList.remove("target");
     drag = null;
   }
 
