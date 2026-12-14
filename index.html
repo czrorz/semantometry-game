@@ -6,6 +6,20 @@
   <meta name="theme-color" content="#000000">
   <title>相去几何</title>
   <style>
+/* Subsets of Source Han Serif CN. See SourceHanSerif-LICENSE.txt (SIL OFL 1.1). */
+@font-face {
+  font-family: "Semantometry Serif";
+  src: url("SemantometrySerif-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Semantometry Serif";
+  src: url("SemantometrySerif-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --ink: #f7f7f7;
@@ -19,7 +33,7 @@
   --gutter: clamp(20px, 4vw, 90px);
   --band: max(110px, 17.5svh);
   --head: clamp(72px, 12.5svh, 156px);
-  font-family: "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "Semantometry Serif", "Songti SC", SimSun, serif;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   background: #000;
@@ -53,6 +67,8 @@ button:focus-visible, a:focus-visible {
 
 .game {
   --quiet: #949494;
+  --red: #ff8585;
+  --blue: #80baff;
   position: relative;
   width: calc(100% - 2 * var(--gutter));
   height: 100vh;
@@ -159,6 +175,11 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   place-items: center;
   width: 36px;
 }
+#shuffle svg {
+  width: min(.9em, 15px);
+  height: auto;
+  translate: 0 .06em;
+}
 #instructions { margin-left: clamp(12px, 1.6vw, 32px); letter-spacing: .08em; }
 
 /* Word field */
@@ -206,16 +227,21 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   width: 100%;
   height: 1.86em;
   translate: 0 -50%;
-  border: 2px solid rgb(255 255 255 / 70%);
+  border: 3px solid rgb(255 255 255 / 82%);
   border-radius: 50%;
   filter: blur(1.2px);
   pointer-events: none;
   opacity: 0;
-  scale: 1.12;
-  transition: opacity var(--fade, .16s ease), scale .18s cubic-bezier(.15,.7,.25,1);
+  transition: opacity 90ms ease-out;
 }
-.candidate[aria-pressed="true"]::before { opacity: 1; scale: 1; }
+.candidate[aria-pressed="true"]::before,
+.candidate.red::before, .candidate.blue::before { opacity: 1; }
 .candidate:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+.candidate.red::before { border-color: color-mix(in srgb, var(--red) 90%, white); }
+.candidate.blue::before { border-color: color-mix(in srgb, var(--blue) 90%, white); }
+#status .red { color: var(--red); }
+#status .blue { color: var(--blue); }
+#status strong .blue { margin-left: 1em; }
 .game.bridging:not(.settled) .word[data-index] {
   cursor: grab;
   touch-action: none;
@@ -327,7 +353,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
 @media (hover: hover) {
   #choices button:hover { background: #222228; color: var(--ink); }
-  .candidate[aria-pressed="false"]:enabled:hover::before { --fade: .36s ease-in-out; opacity: .31; scale: 1.06; }
+  .candidate[aria-pressed="false"]:enabled:hover::before { opacity: .18; }
 }
 @media (prefers-reduced-motion: reduce) {
   .candidate::before { transition: none; }
@@ -372,7 +398,6 @@ a { color: inherit; text-underline-offset: .2em; }
   .number { gap: 3px; }
   #instructions { margin-left: 6px; letter-spacing: 0; }
   #shuffle { width: 30px; }
-  #shuffle svg { width: 16px; }
   #field { width: 100%; }
   .slot, .endpoint { padding: .2em .03em; letter-spacing: .01em; text-indent: .01em; }
   .slot { min-width: 2.08em; }
@@ -424,8 +449,9 @@ a { color: inherit; text-underline-offset: .2em; }
           <input id="seed" aria-label="种子" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false">
         </label>
         <button id="shuffle" aria-label="换一题" title="换一题">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M7 8 12 3 21 12M16 12H21V7"/>
+            <path d="M17 16 12 21 3 12M8 12H3V17"/>
           </svg>
         </button>
         <button id="instructions">说明</button>
@@ -442,7 +468,8 @@ a { color: inherit; text-underline-offset: .2em; }
         <div id="status" role="status"></div>
         <div class="actions">
           <button id="submit" hidden>提交</button>
-          <button id="compare" hidden>查看答案</button>
+          <button id="next-reference" hidden>下一组</button>
+          <button id="compare" hidden>查看参考</button>
           <button id="retry" hidden>重试</button>
         </div>
       </div>
@@ -464,7 +491,7 @@ a { color: inherit; text-underline-offset: .2em; }
       <p>按词向量的余弦距离计分，显示时乘以 10000 并四舍五入。词义也影响颜色、大小和位置，屏幕上的远近不计分。</p>
       <p class="source">词表选自<a href="https://bcc.blcu.edu.cn/download" target="_blank" rel="noopener">北语 BCC 多领域词频表</a>，词向量由 OpenAI text-embedding-3-large 生成。</p>
       <h3>免责声明</h3>
-      <p>词嵌入未必能充分刻画词语之间的语义关系。游戏中的最优解取决于所用的词向量和计分规则。</p>
+      <p>词嵌入未必能充分刻画词语之间的语义关系。游戏中的参考结果取决于所用的词向量和计分规则。</p>
     </div>
   </dialog>
 
@@ -706,21 +733,27 @@ a { color: inherit; text-underline-offset: .2em; }
     }
 
     const player = selection === undefined ? null : evaluate(selection.slice());
-    let best = player;
+    const top = [];
+    const count = 3;
+    let limit;
     let rank = 1, total = 0;
     const group = new Array(size);
     function enumerate(depth, start) {
       if (depth === size) {
         total++;
-        // Ranking needs every group better than the player, even after finding a new best.
-        const result = evaluate(group, (player ?? best)?.score);
+        const result = evaluate(group, limit);
         if (!result) return;
-        if (player) {
-          if (compareScores(result.score, player.score) >= 0) return;
-          rank++;
-        }
-        if (!best || compareScores(result.score, best.score) < 0) {
-          best = { order: result.order.slice(), score: result.score };
+        if (player && compareScores(result.score, player.score) < 0) rank++;
+
+        let pos = top.length;
+        while (pos > 0 && compareScores(result.score, top[pos - 1].score) < 0) pos--;
+        if (pos === count) return;
+        top.splice(pos, 0, { order: result.order.slice(), score: result.score });
+        if (top.length > count) top.pop();
+        if (top.length === count) {
+          // Keep every group that could improve the top three or beat the player.
+          const third = top[count - 1].score;
+          limit = player && compareScores(player.score, third) > 0 ? player.score : third;
         }
         return;
       }
@@ -734,12 +767,9 @@ a { color: inherit; text-underline-offset: .2em; }
     if (cut) group[0] = 0;
     enumerate(cut ? 1 : 0, cut ? 1 : 0);
 
-    const bestValue = valueOf(best.score);
-    if (!player) return { best: best.order, bestValue };
-    return {
-      order: player.order, rank, total, best: best.order,
-      value: valueOf(player.score), bestValue
-    };
+    const references = top.map(({ order, score }) => ({ order, value: valueOf(score) }));
+    if (!player) return { references };
+    return { order: player.order, rank, total, value: valueOf(player.score), references };
   }
 
   window.SemanticScoring = { solve };
@@ -911,6 +941,8 @@ a { color: inherit; text-underline-offset: .2em; }
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   const modes = {
+    bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
+                rule: "选五个词连接两端，提交后自动排序。最长的一段越短越好。" },
     center:   { name: "中心", size: 1, hint: "选一个词，让离它最远的词也尽量近", metric: "最远距离",
                 rule: "选一个词，它到其余词的最大距离越小越好。" },
     isolated: { name: "孤点", size: 1, hint: "选一个词，让离它最近的词也尽量远", metric: "最近距离",
@@ -919,8 +951,6 @@ a { color: inherit; text-underline-offset: .2em; }
                 rule: "找出最近的两个词。" },
     diameter: { name: "直径", size: 2, hint: "找到最远的两个词", metric: "距离",
                 rule: "找出最远的两个词。" },
-    bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
-                rule: "选五个词连接两端，提交后自动排序。最长的一段越短越好。" },
     cluster:  { name: "聚集", size: 5, hint: "选五个词，让最远的一对尽量近", metric: "组内最大距离",
                 rule: "选出的五个词两两配对，最大距离越小越好。" },
     disperse: { name: "离散", size: 5, hint: "选五个词，让最近的一对尽量远", metric: "组内最小距离",
@@ -929,11 +959,20 @@ a { color: inherit; text-underline-offset: .2em; }
                 rule: "选五个词，其余各词与最近的已选词配对。最大距离就是覆盖半径，越小越好。" },
     split:    { name: "分割", size: 10, hint: "选十个词，让跨组最近的一对尽量远", metric: "跨组最短距离",
                 rule: "选十个词，每个都与所有未选词配对。100 对中，最短距离越大越好。" },
+    contest:  { name: "争夺", size: 6, hint: "双方轮流选词，各选三个，得词多者胜",
+                rule: "红方先选，双方轮流各选三个词。每个词离哪一方的落子最近，就归哪一方。距离相同时归先落子的一方。六步后，词多的一方胜。" },
     answer:   { name: "测距", size: 2, hint: "任选两个词查看距离",
                 rule: "任选两词查看距离，搭桥的端点也可选。" }
   };
 
+  const modeKey = "semantometry.mode";
   let puzzle, seed, mode = "bridge";
+  try {
+    const savedMode = localStorage.getItem(modeKey);
+    if (Object.hasOwn(modes, savedMode)) mode = savedMode;
+  } catch {
+    // Keep the default when browser storage is unavailable.
+  }
   const progress = new Map();
   let slots, result, preview;
   let drag = null;
@@ -1026,15 +1065,14 @@ a { color: inherit; text-underline-offset: .2em; }
     return (distance * 10000).toFixed(0);
   }
 
-  function scoreValue() {
-    return preview ? preview.bestValue : result.value;
+  function currentScore() {
+    return preview ? preview.references[preview.index] : result;
   }
 
   // Match the exact score before rounding, using only eligible word pairs.
   function scorePair() {
     if (!locked() || mode === "bridge") return;
-    const selected = preview ? preview.best : result.order;
-    const value = scoreValue();
+    const { order: selected, value } = currentScore();
     const within = ["nearest", "diameter", "cluster", "disperse"].includes(mode);
     for (const a of selected) {
       for (let b = 0; b < 20; b++) {
@@ -1078,7 +1116,7 @@ a { color: inherit; text-underline-offset: .2em; }
     const line = make("span", "link");
     if (locked()) {
       const distance = puzzle.distances[a][b];
-      line.classList.toggle("longest", distance === scoreValue());
+      line.classList.toggle("longest", distance === currentScore().value);
       line.append(make("span", "measure", formatDistance(distance)));
     }
     return line;
@@ -1109,13 +1147,41 @@ a { color: inherit; text-underline-offset: .2em; }
     rail.style.setProperty("--word-size", size * (width - overflow - 3) / width + "px");
   }
 
-  function drawStatus() {
+  function territory() {
+    const moves = slots.filter(i => i !== null);
+    const points = [0, 0];
+    const owners = [];
+    for (let i = 0; i < 20 && moves.length; i++) {
+      let nearest = 0;
+      for (let j = 1; j < moves.length; j++) {
+        if (puzzle.distances[i][moves[j]] < puzzle.distances[i][moves[nearest]]) nearest = j;
+      }
+      owners[i] = nearest % 2;
+      points[owners[i]]++;
+    }
+    return { points, owners, turn: moves.length };
+  }
+
+  function drawStatus(match) {
     const spec = modes[mode];
     const complete = !slots.includes(null);
-    $("submit").hidden = locked() || !complete || mode === "answer";
-    $("retry").hidden = !result || !!preview;
-    $("compare").hidden = mode === "answer" || result?.rank === 1;
-    $("compare").textContent = preview ? "返回" : "查看答案";
+    const scored = mode !== "answer" && mode !== "contest";
+    $("submit").hidden = locked() || !complete || !scored;
+    $("retry").hidden = match ? !complete : !result || !!preview;
+    $("next-reference").hidden = !preview;
+    $("compare").hidden = !scored;
+    $("compare").textContent = preview ? "返回" : "查看参考";
+    if (match) {
+      const { points: [red, blue], turn } = match;
+      const side = complete ? (red > blue ? 0 : 1) : turn % 2;
+      const name = side === 0 ? "红方" : "蓝方";
+      const tied = complete && red === blue;
+      const message = tied ? "平局" : complete ? name + "胜" : "轮到" + name;
+      const score = make("strong");
+      score.append(make("span", "red", "红 " + red), make("span", "blue", "蓝 " + blue));
+      status.replaceChildren(score, make("span", tied ? "" : side === 0 ? "red" : "blue", message));
+      return;
+    }
     if (mode === "answer" && complete) {
       status.textContent = "距离 " + formatDistance(puzzle.distances[slots[0]][slots[1]]);
       return;
@@ -1124,21 +1190,29 @@ a { color: inherit; text-underline-offset: .2em; }
       status.replaceChildren();
       return;
     }
-    const value = scoreValue();
-    const rank = preview ? "最优解" :
+    const { value } = currentScore();
+    const rank = preview ? `参考 ${preview.index + 1} / ${preview.references.length}` :
       "第 " + result.rank.toLocaleString("zh-CN") + " 名 / " + result.total.toLocaleString("zh-CN");
     status.replaceChildren(make("strong", "", rank), make("span", "", spec.metric + " " + formatDistance(value)));
   }
 
   function render() {
-    const selected = preview?.best ?? result?.order ?? slots;
+    const selected = currentScore()?.order ?? slots;
     const bridge = mode === "bridge";
+    const match = mode === "contest" ? territory() : null;
+    const finished = match?.turn === slots.length;
     game.classList.toggle("settled", locked());
     for (const word of field.children) {
       const index = Number(word.dataset.index);
-      const chosen = selected.includes(index);
+      const position = selected.indexOf(index);
+      const chosen = position >= 0;
+      const side = finished ? match.owners[index] : match && chosen ? position % 2 : null;
+      word.classList.toggle("red", side === 0);
+      word.classList.toggle("blue", side === 1);
+      if (side != null) word.setAttribute("aria-label", puzzle.words[index] + (side ? "，蓝方" : "，红方"));
+      else word.removeAttribute("aria-label");
       word.classList.toggle("away", (index >= 20 && mode !== "answer") || (bridge && chosen));
-      word.disabled = locked();
+      word.disabled = locked() || finished || (!!match && chosen);
       word.tabIndex = bridge ? -1 : 0;
       if (bridge) word.removeAttribute("aria-pressed");
       else word.setAttribute("aria-pressed", chosen);
@@ -1150,7 +1224,7 @@ a { color: inherit; text-underline-offset: .2em; }
       rail.replaceChildren();
     }
     drawScoreLine();
-    drawStatus();
+    drawStatus(match);
   }
 
   field.addEventListener("click", event => {
@@ -1160,7 +1234,10 @@ a { color: inherit; text-underline-offset: .2em; }
     const index = Number(word.dataset.index);
     const position = slots.indexOf(index);
     const free = slots.indexOf(null);
-    if (position >= 0) slots[position] = null;
+    if (mode === "contest") {
+      if (position >= 0 || free < 0) return;
+      slots[free] = index;
+    } else if (position >= 0) slots[position] = null;
     else if (free >= 0) slots[free] = index;
     else if (slots.length === 1) slots[0] = index;
     else if (mode === "answer") slots = [slots[1], index];
@@ -1184,7 +1261,7 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   function submit() {
-    if (drag || locked() || mode === "answer" || slots.includes(null)) return;
+    if (drag || locked() || mode === "answer" || mode === "contest" || slots.includes(null)) return;
     const positions = new Map();
     for (const item of rail.querySelectorAll(".slot")) {
       positions.set(item.dataset.index, center(item));
@@ -1201,9 +1278,16 @@ a { color: inherit; text-underline-offset: .2em; }
   $("submit").addEventListener("click", submit);
   $("retry").addEventListener("click", reset);
   $("compare").addEventListener("click", () => {
-    if (drag || mode === "answer") return;
-    // Keep the player's slots and any submitted result intact while viewing the solution.
-    preview = preview ? null : (result ?? SemanticScoring.solve(mode, puzzle.distances));
+    if (drag || mode === "answer" || mode === "contest") return;
+    preview = preview ? null : {
+      references: (result ?? SemanticScoring.solve(mode, puzzle.distances)).references,
+      index: 0
+    };
+    render();
+  });
+  $("next-reference").addEventListener("click", () => {
+    if (!preview) return;
+    preview.index = (preview.index + 1) % preview.references.length;
     render();
   });
 
@@ -1308,6 +1392,11 @@ a { color: inherit; text-underline-offset: .2em; }
       option.setAttribute("aria-current", "true");
       progress.set(mode, { slots, result, preview });
       mode = key;
+      try {
+        localStorage.setItem(modeKey, mode);
+      } catch {
+        // Mode changes still work for this session.
+      }
       showMode();
     });
     choices.append(option);
@@ -1335,9 +1424,11 @@ a { color: inherit; text-underline-offset: .2em; }
     const spec = modes[mode];
     $("rule-title").textContent = spec.name;
     $("rule").textContent = spec.rule;
-    $("operation").textContent = mode === "bridge" ? "拖到底部选中，拖回上方取消。" : "点词选中，再点取消。";
+    $("operation").textContent = mode === "bridge" ? "拖到底部选中，拖回上方取消。" :
+      mode === "contest" ? "只要还没落子，即使是对方的词也能选。落子后不能撤回。" :
+      "点词选中，再点取消。";
     const scoring = $("scoring");
-    scoring.hidden = spec.size === 2;
+    scoring.hidden = spec.size === 2 || mode === "contest";
     scoring.textContent = ["isolated", "disperse", "split"].includes(mode)
       ? "若相同，再比第二短的距离，依此类推。"
       : "若相同，再比第二长的距离，依此类推。";
@@ -1377,11 +1468,13 @@ a { color: inherit; text-underline-offset: .2em; }
     if (next !== seed) start(next);
   });
   start(seedFromHash());
-  new ResizeObserver(() => {
+  function layoutBoard() {
     SemanticBoard.scatter(field, seed, puzzle.styles);
     fitRail();
     drawScoreLine();
-  }).observe(field);
+  }
+  new ResizeObserver(layoutBoard).observe(field);
+  document.fonts.ready.then(layoutBoard);
 })();
   </script>
 </body>
