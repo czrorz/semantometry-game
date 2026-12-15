@@ -624,7 +624,7 @@ a { color: inherit; text-underline-offset: .2em; }
 })();
   </script>
 
-  <script src="lexicon-int8.js"></script>
+  <script src="lexicon-int8.js?v=3"></script>
 
   <!-- 计分 -->
   <script>
@@ -633,7 +633,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
   const N = 20;
   const sizes = {
-    bridge: 5, center: 1, isolated: 1, nearest: 2, diameter: 2,
+    bridge: 5, center: 1, isolated: 1, gravity: 1, nearest: 2, diameter: 2,
     cluster: 5, volume: 5, cover: 5, split: 10,
     axis: 2, centroid: 5, margin: 2
   };
@@ -646,46 +646,22 @@ a { color: inherit; text-underline-offset: .2em; }
     return 0;
   }
 
-  function bridge(d, group, limit) {
-    const path = [...group, N + 1];
-    const legs = new Array(path.length);
-    let score = limit;
-    let order = null;
-
-    function extend(depth, from) {
-      const last = depth === group.length;
-      const end = last ? path.length : group.length;
-      for (let j = depth; j < end; j++) {
-        const to = path[j];
-        const distance = d[from][to];
-        if (score && distance > score[0]) continue;
-
-        // Inserting more edges can only worsen a descending score prefix.
-        let pos = depth;
-        while (pos > 0 && legs[pos - 1] < distance) {
-          legs[pos] = legs[pos - 1];
-          pos--;
-        }
-        legs[pos] = distance;
-        const cmp = score ? compare(legs, score, depth + 1) : -1;
-        if (last) {
-          if (cmp < 0) {
-            score = legs.slice();
-            order = path.slice(0, depth);
-          }
-        } else if (cmp <= 0) {
-          path[j] = path[depth];
-          path[depth] = to;
-          extend(depth + 1, to);
-          path[depth] = path[j];
-          path[j] = to;
-        }
-        for (let i = pos; i < depth; i++) legs[i] = legs[i + 1];
+  function bridge(d, group, limit, legs) {
+    // Keep the words in slot order. Only the distances are sorted for tie-breaking.
+    let from = N;
+    for (let i = 0; i <= group.length; i++) {
+      const to = i === group.length ? N + 1 : group[i];
+      const distance = d[from][to];
+      if (limit && distance > limit[0]) return null;
+      let pos = i;
+      while (pos > 0 && legs[pos - 1] < distance) {
+        legs[pos] = legs[pos - 1];
+        pos--;
       }
+      legs[pos] = distance;
+      from = to;
     }
-
-    extend(0, N);
-    return order ? { order, score } : null;
+    return { order: group, score: legs };
   }
 
   function maskOf(group) {
@@ -799,19 +775,22 @@ a { color: inherit; text-underline-offset: .2em; }
     return (d[N][left] - d[N][right] - best) / length;
   }
 
-  function solve(mode, distances, selection, axisOrder) {
+  function solve(mode, { distances, axisOrder, gravity }, selection) {
     if (mode === "projection") return project(distances, selection);
     const size = sizes[mode];
     const directed = mode === "axis" || mode === "margin";
+    const ordered = directed || mode === "bridge";
+    const legs = mode === "bridge" ? new Array(size + 1) : null;
     const cut = mode === "split" ? cuts(distances) : null;
     const lower = mode === "volume" ? new Float64Array(16) : null;
     // Negate maximizing scores so the same comparison works for all modes.
-    const sign = directed || ["isolated", "diameter", "volume"].includes(mode) ? -1 : 1;
+    const sign = directed || ["isolated", "gravity", "diameter", "volume"].includes(mode) ? -1 : 1;
     const compareScores = cut ? cut.compare : compare;
     const valueOf = cut ? cut.value : score => sign * score[0];
 
     function evaluate(group, limit) {
-      if (mode === "bridge") return bridge(distances, group, limit);
+      if (mode === "bridge") return bridge(distances, group, limit, legs);
+      if (mode === "gravity") return { order: group, score: [sign * gravity[group[0]]] };
       if (mode === "axis") return { order: group, score: [sign * axisMatches(distances, axisOrder, group)] };
       if (mode === "margin") return { order: group, score: [sign * projectionMargin(distances, group)] };
       if (mode === "centroid") return { order: group, score: [centroidDistance(distances, group)] };
@@ -851,12 +830,14 @@ a { color: inherit; text-underline-offset: .2em; }
     // Match enumeration order exactly, including floating-point rounding.
     if (mode === "volume" || mode === "centroid") chosen?.sort((a, b) => a - b);
     const player = chosen ? evaluate(chosen) : null;
+    // Bridge enumeration reuses the same six distances for every path.
+    if (player && legs) player.score = legs.slice();
     const top = [];
     const count = 3;
     let limit;
     let rank = 1, total = 0;
     const group = new Array(size);
-    function enumerate(depth, start) {
+    function enumerate(depth, start, used = 0) {
       if (depth === size) {
         total++;
         const result = evaluate(group, limit);
@@ -866,7 +847,7 @@ a { color: inherit; text-underline-offset: .2em; }
         let pos = top.length;
         while (pos > 0 && compareScores(result.score, top[pos - 1].score) < 0) pos--;
         if (pos === count) return;
-        top.splice(pos, 0, { order: result.order.slice(), score: result.score });
+        top.splice(pos, 0, { order: result.order.slice(), score: legs ? legs.slice() : result.score });
         if (top.length > count) top.pop();
         if (top.length === count) {
           // Keep every group that could improve the top three or beat the player.
@@ -875,11 +856,11 @@ a { color: inherit; text-underline-offset: .2em; }
         }
         return;
       }
-      const end = directed ? N - 1 : N - (size - depth);
+      const end = ordered ? N - 1 : N - (size - depth);
       for (let i = start; i <= end; i++) {
-        if (directed && depth === 1 && i === group[0]) continue;
+        if (used & (1 << i)) continue;
         group[depth] = i;
-        enumerate(depth + 1, directed ? 0 : i + 1);
+        enumerate(depth + 1, ordered ? 0 : i + 1, used | (1 << i));
       }
     }
 
@@ -938,7 +919,7 @@ a { color: inherit; text-underline-offset: .2em; }
   function draw(seed, lexicon) {
     const random = randomFrom(seed);
     const pool = Array.from(lexicon.words.keys());
-    const words = [], styles = [], vectors = [], distances = [];
+    const words = [], styles = [], vectors = [], distances = [], gravity = [];
     // Keep the original 22 draws in place. Only the axis puzzle uses the last three.
     const count = 25;
     for (let i = 0; i < count; i++) {
@@ -946,6 +927,7 @@ a { color: inherit; text-underline-offset: .2em; }
       const index = pool[j];
       pool[j] = pool[i];
       words.push(lexicon.words[index]);
+      gravity.push(lexicon.gravity[index]);
       styles.push(appearance(lexicon.styles[index]));
       const row = unitVector(lexicon, index);
       vectors.push(row);
@@ -962,7 +944,7 @@ a { color: inherit; text-underline-offset: .2em; }
     const axisOrder = [20, 21, 22, 23, 24];
     const offset = i => distances[i][left] - distances[i][right];
     axisOrder.sort((a, b) => offset(a) - offset(b));
-    return { words, styles, distances, axisOrder };
+    return { words, styles, distances, axisOrder, gravity };
   }
 
   // The field is measured in units of the largest label. Any word can occupy
@@ -1070,7 +1052,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
   const modes = {
     bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
-                rule: "选五个词连接两端，提交后自动排序。最长的一段越短越好。" },
+                rule: "选五个词连接两端，按你排的顺序计分。最长的一段越短越好。" },
     projection: { name: "投影", size: 5, hint: "拖入五个词，从偏向左端排到偏向右端",
                 rule: "选五个词，按它们在两端连线上的投影位置从左到右排列。越偏向左端的词越靠前，越偏向右端的词越靠后。" },
     axis:     { name: "定轴", size: 2, hint: "拖入两个端点，让五个词的投影依次增大", metric: "顺序相符",
@@ -1086,6 +1068,9 @@ a { color: inherit; text-underline-offset: .2em; }
                 rule: "选一个词，它到其余词的最大距离越小越好。" },
     isolated: { name: "孤点", size: 1, hint: "选一个词，让离它最近的词也尽量远", metric: "最近距离",
                 rule: "选一个词，它到其余词的最小距离越大越好。" },
+    gravity:  { name: "引力", size: 1, hint: "选出周围词语最密集的词", metric: "引力",
+                rule: "词库中其余 4999 个词都会贡献引力。距离越近，贡献越大。选出引力总和最大的词。",
+                scoring: "每个词的贡献随余弦距离指数衰减。引力显示时乘以 10000 并四舍五入，排名只比较本题的 20 个词。" },
     nearest:  { name: "最近", size: 2, hint: "找到最近的两个词", metric: "距离",
                 rule: "找出最近的两个词。" },
     diameter: { name: "直径", size: 2, hint: "找到最远的两个词", metric: "距离",
@@ -1221,7 +1206,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
   // Match the exact score before rounding, using only eligible word pairs.
   function scorePair() {
-    if (!locked() || !rail.hidden || mode === "volume") return;
+    if (!locked() || !rail.hidden || mode === "volume" || mode === "gravity") return;
     const { order: selected, value } = currentScore();
     const within = ["nearest", "diameter", "cluster"].includes(mode);
     for (const a of selected) {
@@ -1460,17 +1445,8 @@ a { color: inherit; text-underline-offset: .2em; }
 
   function submit() {
     if (drag || locked() || mode === "answer" || mode === "contest" || slots.includes(null)) return;
-    const positions = new Map();
-    for (const item of rail.querySelectorAll(".slot")) {
-      positions.set(item.dataset.index, center(item));
-    }
-    result = SemanticScoring.solve(mode, puzzle.distances, slots, puzzle.axisOrder);
+    result = SemanticScoring.solve(mode, puzzle, slots);
     render();
-    if (mode === "bridge") {
-      for (const item of rail.querySelectorAll(".slot")) {
-        glide(item, positions.get(item.dataset.index), center(item));
-      }
-    }
   }
 
   $("submit").addEventListener("click", submit);
@@ -1478,7 +1454,7 @@ a { color: inherit; text-underline-offset: .2em; }
   $("compare").addEventListener("click", () => {
     if (drag || $("compare").hidden) return;
     preview = preview ? null : {
-      references: (result ?? SemanticScoring.solve(mode, puzzle.distances, undefined, puzzle.axisOrder)).references,
+      references: (result ?? SemanticScoring.solve(mode, puzzle)).references,
       index: 0
     };
     render();
@@ -1648,7 +1624,8 @@ a { color: inherit; text-underline-offset: .2em; }
   });
 
   const lexicon = window.SemanticLexicon;
-  if (lexicon?.encoding !== "int8" || lexicon.vectors.length !== lexicon.words.length) {
+  if (lexicon?.encoding !== "int8" || lexicon.vectors.length !== lexicon.words.length ||
+      lexicon.gravity?.length !== lexicon.words.length) {
     modeButton.disabled = seedInput.disabled = $("shuffle").disabled = true;
     status.textContent = "词库加载失败，请确认 lexicon-int8.js 与游戏放在一起。";
     return;
