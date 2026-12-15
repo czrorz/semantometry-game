@@ -522,6 +522,7 @@ a { color: inherit; text-underline-offset: .2em; }
       <form method="dialog"><button autofocus>关闭</button></form>
     </div>
     <div class="copy">
+      <p>游戏所用的词向量未必能准确反映词语之间的语义关系。</p>
       <h3 id="rule-title"></h3>
       <p id="rule"></p>
       <p id="scoring"></p>
@@ -529,8 +530,6 @@ a { color: inherit; text-underline-offset: .2em; }
       <h3>语义距离</h3>
       <p><span id="distance-format">按词向量的余弦距离计分，显示时乘以 10000 并四舍五入。</span>词义也影响颜色、大小和位置，屏幕上的远近不计分。</p>
       <p class="source">词表选自<a href="https://bcc.blcu.edu.cn/download" target="_blank" rel="noopener">北语 BCC 多领域词频表</a>，词向量由 OpenAI text-embedding-3-large 生成。</p>
-      <h3>免责声明</h3>
-      <p>词嵌入未必能充分刻画词语之间的语义关系。游戏中的参考结果取决于所用的词向量和计分规则。</p>
     </div>
   </dialog>
 
