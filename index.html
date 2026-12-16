@@ -182,8 +182,11 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
 }
 #instructions, #language { margin-left: clamp(12px, 1.6vw, 32px); letter-spacing: .08em; }
 #language { font-family: Georgia, "Semantometry Serif", serif; }
+#language:lang(en) { translate: 0 1px; }
 #language:hover, #language:focus-visible { color: var(--ink); }
 html:lang(en) { font-family: Georgia, "Times New Roman", serif; }
+/* The open menu must sit above both tray labels and dragged words. */
+html:lang(en) header:has(#mode[aria-expanded="true"]) { z-index: 3; }
 html:lang(en) :is(h1, #mode, #hint, .actions button, #instructions, .controls, h2) { letter-spacing: .015em; }
 html:lang(en) #choices { width: min(440px, 93vw); }
 html:lang(en) #choices button { display: grid; grid-template-columns: 5.6em 1fr; gap: .75em; }
@@ -262,6 +265,8 @@ html:lang(en) #rail { width: min(100%, 1600px); }
 .word.away { visibility: hidden; }
 .word.dragging { z-index: 2; pointer-events: none; }
 .game.moving { cursor: grabbing; }
+.game[aria-busy="true"] :is(#field, #rail) { visibility: hidden; }
+.game[aria-busy="true"] .actions { display: none; }
 
 /* Shared row above the controls for words, targets and axes. */
 #tray {
@@ -1089,80 +1094,80 @@ a { color: inherit; text-underline-offset: .2em; }
 
   const zhModes = {
     bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
-                rule: "选五个词连接两端，按你排的顺序计分。最长的一段越短越好。" },
+                rule: "选五个词依次连接两端。六段距离中，最长的一段越短越好。" },
     projection: { name: "投影", size: 5, hint: "拖入五个词，从偏向左端排到偏向右端",
-                rule: "选五个词，按它们在两端连线上的投影位置从左到右排列。越偏向左端的词越靠前，越偏向右端的词越靠后。" },
+                rule: "选五个词，按投影位置排序。越偏向左端的词越靠前，越偏向右端的词越靠后。" },
     axis:     { name: "定轴", size: 2, hint: "拖入两个端点，让五个词的投影依次增大", metric: "顺序相符",
-                rule: "五个词的顺序已给定。选择左右端点，使它们的投影从左到右尽量递增。",
-                scoring: "五个词共十对。每对中，左边的投影值小于或等于右边就计一对。相符的对数越多越好。" },
+                rule: "选两个端点，让五个词的投影尽量按给定顺序递增。",
+                scoring: "五个词共十对。前一个词的投影值不大于后一个，就得一分。" },
     centroid: { name: "重心", size: 5, hint: "选五个词，让重心尽量靠近目标", metric: "重心距离",
                 rule: "五个词向量的平均值就是重心。重心到目标词的欧氏距离越小越好。",
                 scoring: "距离显示时乘以 10000 并四舍五入。" },
     margin:   { name: "截取", size: 2, hint: "拖入两个端点，让目标的投影尽量领先", metric: "领先值",
-                rule: "从左端指向右端，投影越靠右越领先。两个端点不参与比较。",
-                scoring: "目标的投影减去其余十八个词中最大的投影，就是领先值。负数表示落后。沿单位方向计算，显示时乘以 10000 并四舍五入。" },
+                rule: "选两个端点，让目标词的投影尽量领先其余十八个词。越靠右越领先。",
+                scoring: "领先值是目标词与其余词中最靠右者的投影之差，负数表示落后。显示时乘以 10000 并四舍五入。" },
     center:   { name: "中心", size: 1, hint: "选一个词，让离它最远的词也尽量近", metric: "最远距离",
-                rule: "选一个词，它到其余词的最大距离越小越好。" },
+                rule: "选一个词，让离它最远的词也尽量近。" },
     isolated: { name: "孤点", size: 1, hint: "选一个词，让离它最近的词也尽量远", metric: "最近距离",
-                rule: "选一个词，它到其余词的最小距离越大越好。" },
+                rule: "选一个词，让离它最近的词也尽量远。" },
     gravity:  { name: "引力", size: 1, hint: "选出周围词语最密集的词", metric: "引力",
-                rule: "词库中其余 4999 个词都会贡献引力。距离越近，贡献越大。选出引力总和最大的词。",
-                scoring: "每个词的贡献随余弦距离指数衰减。引力显示时乘以 10000 并四舍五入，排名只比较本题的 20 个词。" },
+                rule: "选出本题中引力最大的词。词库中其余 4999 个词都贡献引力，越近贡献越大。",
+                scoring: "引力随余弦距离指数衰减。总和显示时乘以 10000 并四舍五入。" },
     nearest:  { name: "最近", size: 2, hint: "找到最近的两个词", metric: "距离",
                 rule: "找出最近的两个词。" },
     diameter: { name: "直径", size: 2, hint: "找到最远的两个词", metric: "距离",
                 rule: "找出最远的两个词。" },
     cluster:  { name: "聚集", size: 5, hint: "选五个词，让最远的一对尽量近", metric: "组内最大距离",
-                rule: "选出的五个词两两配对，最大距离越小越好。" },
+                rule: "选五个词，其中相距最远的两个词越近越好。" },
     volume:   { name: "体积", size: 5, hint: "选五个词，让它们围成的体积尽量小", metric: "体积",
-                rule: "五个词在语义空间中构成一个四维单纯形。体积越小，排名越高。体积显示时乘以 100000 并四舍五入。" },
+                rule: "选五个词作为顶点，它们围成的四维体积越小越好。体积显示时乘以 100000 并四舍五入。" },
     cover:    { name: "覆盖", size: 5, hint: "选五个词，让其余词都靠近某个已选词", metric: "覆盖半径",
-                rule: "选五个词，其余各词与最近的已选词配对。最大距离就是覆盖半径，越小越好。" },
+                rule: "选五个词，其余各词与最近的已选词配对。最长的配对距离就是覆盖半径，越小越好。" },
     split:    { name: "分割", size: 10, hint: "选十个词，让跨组最近的一对尽量远", metric: "跨组最短距离",
-                rule: "选十个词，每个都与所有未选词配对。100 对中，最短距离越大越好。" },
+                rule: "选十个词为一组，剩下的为另一组。两组之间最接近的那对词，距离越远越好。" },
     contest:  { name: "争夺", size: 6, hint: "双方轮流选词，各选三个，得词多者胜",
-                rule: "金方先选，双方轮流各选三个词。每个词离哪一方的落子最近，就归哪一方。距离相同时归先落子的一方。六步后，词多的一方胜。" },
+                rule: "金方先手，双方轮流选词，各选三个。每个词归离它最近的一方，等距时先选中邻近词的一方优先。占词多的一方胜。" },
     answer:   { name: "测距", size: 2, hint: "任选两个词查看距离",
                 rule: "任选两词查看距离，搭桥的端点也可选。" }
   };
 
   const enModes = {
-    bridge: { name: "Bridge", hint: "Drag in five words to minimize the longest link", metric: "Longest link",
-      rule: "Connect the two endpoints with five words. Your longest link determines your score. Shorter is better." },
-    projection: { name: "Projection", hint: "Arrange five words from left to right along the axis",
-      rule: "Project each word onto the line between the endpoints. Arrange five words in order of their projected positions, from left to right." },
-    axis: { name: "Axis", hint: "Choose endpoints that put the five words in order", metric: "In order",
-      rule: "Drag in two endpoints so the five fixed words project onto the axis in the order shown.",
-      scoring: "Each of the ten pairs scores a point if the first word projects to the left of the second or to the same position." },
-    centroid: { name: "Centroid", hint: "Bring the average of five words close to the target", metric: "Distance",
+    bridge: { name: "Bridge", hint: "Use five words to minimize the longest link", metric: "Longest link",
+      rule: "Connect the endpoints with five words. The shorter your longest link, the better." },
+    projection: { name: "Projection", hint: "Arrange five words by their positions along the axis",
+      rule: "Order five words from left to right by where they project onto the axis." },
+    axis: { name: "Axis", hint: "Choose endpoints to put the projections in order", metric: "In order",
+      rule: "Choose endpoints so the five words project onto the axis in the order shown.",
+      scoring: "Each of the ten pairs scores a point if the first projection is at or to the left of the second." },
+    centroid: { name: "Centroid", hint: "Pick five words whose centroid is closest to the target", metric: "Distance",
       rule: "The centroid is the average of your five word vectors. Minimize its Euclidean distance to the target.",
       scoring: "Distances are multiplied by 10,000 and rounded for display." },
     margin: { name: "Margin", hint: "Choose endpoints to give the target the biggest lead", metric: "Lead",
-      rule: "Drag in two endpoints to set the direction. Try to project the target farther to the right than any of the other 18 words.",
-      scoring: "The lead is the target’s projection minus the highest competing projection along the unit direction. A negative score means the target trails. Scores are multiplied by 10,000 and rounded for display." },
-    center: { name: "Center", hint: "Pick the word closest to its farthest neighbor", metric: "Farthest",
-      rule: "Pick one word. Minimize its distance to the farthest other word." },
+      rule: "Choose endpoints to put the target as far to the right of the other 18 words as possible.",
+      scoring: "The lead is measured from the rightmost rival. A negative lead means the target trails. Scores are multiplied by 10,000 and rounded for display." },
+    center: { name: "Center", hint: "Find the word with the smallest maximum distance", metric: "Farthest",
+      rule: "Minimize the distance to your word’s farthest neighbor." },
     isolated: { name: "Outlier", hint: "Pick the word farthest from its nearest neighbor", metric: "Nearest",
-      rule: "Pick one word. Maximize its distance to the nearest other word." },
+      rule: "Maximize the distance to your word’s nearest neighbor." },
     gravity: { name: "Gravity", hint: "Find the word with the densest neighborhood", metric: "Gravity",
-      rule: "All 4,999 other words in the dictionary contribute to a word’s gravity. Closer words contribute more. Pick the word with the strongest total pull.",
-      scoring: "The pull decreases exponentially with cosine distance. Gravity is multiplied by 10,000 and rounded for display. Only the 20 words in play are ranked." },
+      rule: "Pick the word with the strongest pull from all 4,999 other words in the dictionary.",
+      scoring: "Each word’s pull decreases exponentially with distance. Total gravity is multiplied by 10,000 and rounded for display." },
     nearest: { name: "Nearest", hint: "Find the closest pair", metric: "Distance",
-      rule: "Choose the two words with the shortest distance between them." },
+      rule: "Find the closest pair of words." },
     diameter: { name: "Diameter", hint: "Find the two words farthest apart", metric: "Distance",
-      rule: "Choose the two words with the greatest distance between them." },
-    cluster: { name: "Cluster", hint: "Pick five words that stay close together", metric: "Widest gap",
-      rule: "Minimize the largest distance between any two of your five words." },
+      rule: "Find the two words farthest apart." },
+    cluster: { name: "Cluster", hint: "Pick five words to minimize the widest gap", metric: "Widest gap",
+      rule: "Minimize the distance between the farthest pair among your five words." },
     volume: { name: "Volume", hint: "Choose five words that enclose the least volume", metric: "Volume",
-      rule: "Five words form a four-dimensional simplex. Smaller volumes rank higher. Volumes are multiplied by 100,000 and rounded for display." },
+      rule: "Minimize the four-dimensional volume enclosed by five words. Volumes are multiplied by 100,000 and rounded for display." },
     cover: { name: "Cover", hint: "Keep every word near one of your five picks", metric: "Radius",
       rule: "Each remaining word is paired with your nearest pick. Minimize the longest of these distances." },
-    split: { name: "Split", hint: "Separate the words into two groups of ten", metric: "Closest gap",
-      rule: "Choose ten words. Maximize the shortest of the 100 distances between a chosen word and an unchosen word." },
-    contest: { name: "Contest", hint: "Take turns picking three words each to win territory",
-      rule: "Gold goes first. Each word belongs to the player with the closest pick. Ties go to the earlier pick. After six turns, whoever controls more words wins." },
+    split: { name: "Split", hint: "Pick ten words to maximize the gap between groups", metric: "Minimum gap",
+      rule: "Split the words into two groups of ten. Keep the closest pair across groups as far apart as possible." },
+    contest: { name: "Contest", hint: "Take turns picking words. Control more words to win.",
+      rule: "Gold goes first. Take turns until each player has picked three words. The closest pick claims each word. Ties favor the earlier pick. Whoever controls more words wins." },
     answer: { name: "Measure", hint: "Pick any two words to see their distance",
-      rule: "Measure the distance between two words. You can also pick the bridge endpoints." }
+      rule: "Pick any two words, including the bridge endpoints." }
   };
   for (const [key, spec] of Object.entries(enModes)) spec.size = zhModes[key].size;
 
@@ -1180,7 +1185,7 @@ a { color: inherit; text-underline-offset: .2em; }
     ["#instructions", "Help"], ["#field", "Words", "aria-label"],
     ["#submit", "Submit"], ["#next-reference", "Next"], ["#retry", "Retry"],
     ["#help-title", "How to play"], ["#help button", "Close"],
-    ["#disclaimer", "Word vectors may miss some connections between words."],
+    ["#disclaimer", "The word embeddings used in this game may not accurately capture the semantic relationships between words."],
     ["#distance-title", "Semantic distance"],
     ["#distance-format", "Scores use cosine distance between word vectors. Distances are multiplied by 10,000 and rounded for display. "],
     ["#appearance-note", "Meaning also affects color, size and position. Spacing on the screen does not affect scores."]
@@ -1190,7 +1195,8 @@ a { color: inherit; text-underline-offset: .2em; }
     return () => attr ? node.setAttribute(attr, t(zh, en)) : node.textContent = t(zh, en);
   });
 
-  function localize() {
+  function localize(lang) {
+    english = lang === "en";
     document.documentElement.lang = english ? "en" : "zh-CN";
     for (const update of labels) update();
     document.title = document.querySelector("h1").textContent;
@@ -1200,6 +1206,8 @@ a { color: inherit; text-underline-offset: .2em; }
     $("source-zh").hidden = english;
     $("source-en").hidden = !english;
     modes = english ? enModes : zhModes;
+    $("mode-name").textContent = modes[mode].name;
+    $("hint").textContent = modes[mode].hint;
     for (const option of choices.children) {
       const spec = modes[option.dataset.mode];
       option.firstChild.textContent = spec.name;
@@ -1474,7 +1482,7 @@ a { color: inherit; text-underline-offset: .2em; }
     $("retry").hidden = match ? !complete : !result || !!preview;
     $("next-reference").hidden = !preview;
     $("compare").hidden = !scored || mode === "projection";
-    $("compare").textContent = preview ? t("返回", "Back") : t("查看参考", "Examples");
+    $("compare").textContent = preview ? t("返回", "Back") : t("查看参考", "View Solutions");
     if (match) {
       const { points: [gold, violet], turn } = match;
       const side = complete ? (gold > violet ? 0 : 1) : turn % 2;
@@ -1496,7 +1504,7 @@ a { color: inherit; text-underline-offset: .2em; }
     }
     const { value } = currentScore();
     const locale = t("zh-CN", "en-US");
-    const rank = preview ? `${t("参考", "Example")} ${preview.index + 1} / ${preview.references.length}` :
+    const rank = preview ? `${t("参考", "Solution")} ${preview.index + 1} / ${preview.references.length}` :
       t("第 ", "Rank ") + result.rank.toLocaleString(locale) + t(" 名 / ", " / ") + result.total.toLocaleString(locale);
     status.replaceChildren(make("strong", "", rank), make("span", "", spec.metric + " " + formatMetric(value)));
   }
@@ -1774,17 +1782,12 @@ a { color: inherit; text-underline-offset: .2em; }
     return request;
   }
 
-  let requestId = 0;
+  let requestId = 0, loadedLanguage;
   async function switchLanguage(lang, number) {
     const id = ++requestId;
     cancelDrag();
     menu(false);
-    if (!puzzle) {
-      english = lang === "en";
-      localize();
-      $("mode-name").textContent = modes[mode].name;
-      $("hint").textContent = modes[mode].hint;
-    }
+    localize(lang);
     game.setAttribute("aria-busy", "true");
     field.inert = tray.inert = true;
     modeButton.disabled = seedInput.disabled = $("shuffle").disabled = languageButton.disabled = $("instructions").disabled = true;
@@ -1795,6 +1798,7 @@ a { color: inherit; text-underline-offset: .2em; }
     } catch {
       dictionaries.delete(lang);
       if (id !== requestId) return;
+      if (puzzle) localize(loadedLanguage);
       status.textContent = t("词库加载失败，请检查词库文件后重试。", "Couldn’t load the dictionary. Check the word file and try again.");
       if (puzzle) {
         const previousHash = (english ? "#en-" : "#") + seedInput.value;
@@ -1812,9 +1816,8 @@ a { color: inherit; text-underline-offset: .2em; }
     if (id !== requestId) return;
     if (puzzle) progress.set(mode, { slots, result, preview });
     lexicon = data;
-    english = lang === "en";
+    loadedLanguage = lang;
     progress = progressByLanguage[lang];
-    localize();
     try { localStorage.setItem(languageKey, lang); } catch { /* The URL still records the language. */ }
     if (seed === number) drawPuzzle();
     else start(number);
