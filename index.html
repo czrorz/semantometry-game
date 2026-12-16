@@ -675,9 +675,9 @@ a { color: inherit; text-underline-offset: .2em; }
 
   const N = 20;
   const sizes = {
-    bridge: 5, center: 1, isolated: 1, gravity: 1, nearest: 2, diameter: 2,
+    bridge: 5, isolated: 1, gravity: 1, nearest: 2, diameter: 2,
     cluster: 5, volume: 5, cover: 5, split: 10,
-    axis: 2, centroid: 5, margin: 2
+    axis: 2, neighbors: 5, margin: 2
   };
 
   // Compare score components in priority order. A negative result favors a.
@@ -794,16 +794,10 @@ a { color: inherit; text-underline-offset: .2em; }
     return matches;
   }
 
-  function centroidDistance(d, group) {
-    // Squared distance to the mean = mean squared distance minus variance.
-    // For unit vectors the squared Euclidean distance is twice the cosine distance.
-    let toTarget = 0, between = 0;
-    for (let i = 0; i < group.length; i++) {
-      toTarget += d[group[i]][N];
-      for (let j = 0; j < i; j++) between += d[group[i]][group[j]];
-    }
-    const n = group.length;
-    return Math.sqrt(Math.max(0, 2 * (toTarget - between / n) / n));
+  function meanTargetDistance(d, group) {
+    let total = 0;
+    for (const index of group) total += d[index][N];
+    return total / group.length;
   }
 
   function projectionMargin(d, [left, right]) {
@@ -835,7 +829,7 @@ a { color: inherit; text-underline-offset: .2em; }
       if (mode === "gravity") return { order: group, score: [sign * gravity[group[0]]] };
       if (mode === "axis") return { order: group, score: [sign * axisMatches(distances, axisOrder, group)] };
       if (mode === "margin") return { order: group, score: [sign * projectionMargin(distances, group)] };
-      if (mode === "centroid") return { order: group, score: [centroidDistance(distances, group)] };
+      if (mode === "neighbors") return { order: group, score: [meanTargetDistance(distances, group)] };
       if (mode === "volume") return { order: group, score: [simplexVolume(distances, group, lower)] };
       if (cut) return { order: group, score: maskOf(group) };
 
@@ -870,7 +864,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
     const chosen = selection?.slice();
     // Match enumeration order exactly, including floating-point rounding.
-    if (mode === "volume" || mode === "centroid") chosen?.sort((a, b) => a - b);
+    if (mode === "volume" || mode === "neighbors") chosen?.sort((a, b) => a - b);
     const player = chosen ? evaluate(chosen) : null;
     // Bridge enumeration reuses the same six distances for every path.
     if (player && legs) player.score = legs.slice();
@@ -1100,14 +1094,11 @@ a { color: inherit; text-underline-offset: .2em; }
     axis:     { name: "定轴", size: 2, hint: "拖入两个端点，让五个词的投影依次增大", metric: "顺序相符",
                 rule: "选两个端点，让五个词的投影尽量按给定顺序递增。",
                 scoring: "五个词共十对。前一个词的投影值不大于后一个，就得一分。" },
-    centroid: { name: "重心", size: 5, hint: "选五个词，让重心尽量靠近目标", metric: "重心距离",
-                rule: "五个词向量的平均值就是重心。重心到目标词的欧氏距离越小越好。",
-                scoring: "距离显示时乘以 10000 并四舍五入。" },
+    neighbors: { name: "近邻", size: 5, hint: "选出离目标词最近的五个词", metric: "平均距离",
+                 rule: "选出离目标词最近的五个词。它们到目标词的平均距离越小，排名越高。" },
     margin:   { name: "截取", size: 2, hint: "拖入两个端点，让目标的投影尽量领先", metric: "领先值",
                 rule: "选两个端点，让目标词的投影尽量领先其余十八个词。越靠右越领先。",
                 scoring: "领先值是目标词与其余词中最靠右者的投影之差，负数表示落后。显示时乘以 10000 并四舍五入。" },
-    center:   { name: "中心", size: 1, hint: "选一个词，让离它最远的词也尽量近", metric: "最远距离",
-                rule: "选一个词，让离它最远的词也尽量近。" },
     isolated: { name: "孤点", size: 1, hint: "选一个词，让离它最近的词也尽量远", metric: "最近距离",
                 rule: "选一个词，让离它最近的词也尽量远。" },
     gravity:  { name: "引力", size: 1, hint: "选出周围词语最密集的词", metric: "引力",
@@ -1139,14 +1130,11 @@ a { color: inherit; text-underline-offset: .2em; }
     axis: { name: "Axis", hint: "Choose endpoints to put the projections in order", metric: "In order",
       rule: "Choose endpoints so the five words project onto the axis in the order shown.",
       scoring: "Each of the ten pairs scores a point if the first projection is at or to the left of the second." },
-    centroid: { name: "Centroid", hint: "Pick five words whose centroid is closest to the target", metric: "Distance",
-      rule: "The centroid is the average of your five word vectors. Minimize its Euclidean distance to the target.",
-      scoring: "Distances are multiplied by 10,000 and rounded for display." },
+    neighbors: { name: "Neighbors", hint: "Pick the five words closest to the target", metric: "Average distance",
+      rule: "Pick the five words closest to the target. A shorter average distance to the target earns a higher rank." },
     margin: { name: "Margin", hint: "Choose endpoints to give the target the biggest lead", metric: "Lead",
       rule: "Choose endpoints to put the target as far to the right of the other 18 words as possible.",
       scoring: "The lead is measured from the rightmost rival. A negative lead means the target trails. Scores are multiplied by 10,000 and rounded for display." },
-    center: { name: "Center", hint: "Find the word with the smallest maximum distance", metric: "Farthest",
-      rule: "Minimize the distance to your word’s farthest neighbor." },
     isolated: { name: "Outlier", hint: "Pick the word farthest from its nearest neighbor", metric: "Nearest",
       rule: "Maximize the distance to your word’s nearest neighbor." },
     gravity: { name: "Gravity", hint: "Find the word with the densest neighborhood", metric: "Gravity",
@@ -1217,8 +1205,7 @@ a { color: inherit; text-underline-offset: .2em; }
   let puzzle, seed, mode = "bridge";
   try {
     const savedMode = localStorage.getItem(modeKey);
-    if (savedMode === "disperse") mode = "volume";
-    else if (Object.hasOwn(modes, savedMode)) mode = savedMode;
+    if (Object.hasOwn(modes, savedMode)) mode = savedMode;
   } catch {
     // Keep the default when browser storage is unavailable.
   }
@@ -1302,8 +1289,8 @@ a { color: inherit; text-underline-offset: .2em; }
     $("mode-name").textContent = modes[mode].name;
     $("hint").textContent = modes[mode].hint;
     game.classList.toggle("uses-rail", usesSlots());
-    rail.hidden = !usesSlots() && mode !== "centroid";
-    rail.setAttribute("aria-label", mode === "centroid" ? t("目标词", "Target") : t("已选词", "Selected words"));
+    rail.hidden = !usesSlots() && mode !== "neighbors";
+    rail.setAttribute("aria-label", mode === "neighbors" ? t("目标词", "Target") : t("已选词", "Selected words"));
     slots = saved?.slots ?? Array(modes[mode].size).fill(null);
     result = saved?.result ?? null;
     preview = saved?.preview ?? null;
@@ -1396,7 +1383,7 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   function drawRail(selected) {
-    if (mode === "centroid") {
+    if (mode === "neighbors") {
       rail.replaceChildren(targetWord());
       return;
     }
@@ -1746,7 +1733,7 @@ a { color: inherit; text-underline-offset: .2em; }
       t("点词选中，再点取消。", "Tap a word to select it. Tap again to remove it.");
     const scoring = $("scoring");
     $("distance-format").hidden = !!spec.scoring || mode === "projection" || mode === "volume";
-    scoring.hidden = !spec.scoring && (spec.size === 2 || mode === "contest");
+    scoring.hidden = !spec.scoring && (spec.size === 2 || mode === "contest" || mode === "neighbors");
     scoring.textContent = spec.scoring ? spec.scoring : mode === "projection"
       ? t("左端为 0%，右端为 100%。", "The left endpoint is 0% and the right endpoint is 100%.")
       : mode === "volume" ? t("固定其中四个词，第五个词越靠近它们张成的三维空间，体积越小。", "With four words fixed, volume shrinks as the fifth approaches the three-dimensional space they span.")
