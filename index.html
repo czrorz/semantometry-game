@@ -9,7 +9,7 @@
 /* Subsets of Source Han Serif CN. See SourceHanSerif-LICENSE.txt (SIL OFL 1.1). */
 @font-face {
   font-family: "Semantometry Serif";
-  src: url("SemantometrySerif-Regular.woff2") format("woff2");
+  src: url("SemantometrySerif-Regular.woff2?v=2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
@@ -438,6 +438,8 @@ a { color: inherit; text-underline-offset: .2em; }
   :root { --gutter: 3.4vw; --ui-size: clamp(13px, 3.55vw, 16px); }
   #field { width: 93%; }
   .controls { margin-bottom: calc(var(--band) * .35 - 20px); }
+  #status:has(.score-source) { line-height: 1.15; }
+  .score-source { display: block; }
 }
 @media (min-width: 641px) and (max-width: 760px) {
   .actions { gap: 1em; }
@@ -465,6 +467,7 @@ a { color: inherit; text-underline-offset: .2em; }
     margin-bottom: 0;
     line-height: 22px;
   }
+  .controls:has(.score-source) { height: auto; min-height: 68px; }
   #status:not(:empty) + .actions:has(button:not([hidden])) { margin: 0; }
   .actions { gap: 2.5em; }
 }
@@ -952,13 +955,14 @@ a { color: inherit; text-underline-offset: .2em; }
     return { color, scale, dx, dy, radial };
   }
 
+  // The axis puzzle needs three more words than the usual 22.
+  const drawCount = 25;
+
   function draw(seed, lexicon) {
     const random = randomFrom(seed);
     const pool = Array.from(lexicon.words.keys());
     const words = [], styles = [], vectors = [], distances = [], gravity = [];
-    // Keep the original 22 draws in place. Only the axis puzzle uses the last three.
-    const count = 25;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < drawCount; i++) {
       const j = i + Math.floor(random() * (pool.length - i));
       const index = pool[j];
       pool[j] = pool[i];
@@ -967,7 +971,7 @@ a { color: inherit; text-underline-offset: .2em; }
       styles.push(appearance(lexicon.styles[index]));
       const row = unitVector(lexicon, index);
       vectors.push(row);
-      distances.push(new Float64Array(count));
+      distances.push(new Float64Array(drawCount));
       for (let other = 0; other < i; other++) {
         let dot = 0;
         for (let k = 0; k < row.length; k++) dot += row[k] * vectors[other][k];
@@ -1069,7 +1073,7 @@ a { color: inherit; text-underline-offset: .2em; }
     }
   }
 
-  window.SemanticBoard = { draw, scatter };
+  window.SemanticBoard = { draw, scatter, drawCount };
 })();
   </script>
 
@@ -1102,7 +1106,7 @@ a { color: inherit; text-underline-offset: .2em; }
     isolated: { name: "孤点", size: 1, hint: "选一个词，让离它最近的词也尽量远", metric: "最近距离",
                 rule: "选一个词，让离它最近的词也尽量远。" },
     gravity:  { name: "引力", size: 1, hint: "选出周围词语最密集的词", metric: "引力",
-                rule: "选出本题中引力最大的词。词库中其余 4999 个词都贡献引力，越近贡献越大。",
+                get rule() { return `选出本题中引力最大的词。词库中其余 ${lexicon.words.length - 1} 个词都贡献引力，越近贡献越大。`; },
                 scoring: "引力随余弦距离指数衰减。总和显示时乘以 10000 并四舍五入。" },
     nearest:  { name: "最近", size: 2, hint: "找到最近的两个词", metric: "距离",
                 rule: "找出最近的两个词。" },
@@ -1138,7 +1142,7 @@ a { color: inherit; text-underline-offset: .2em; }
     isolated: { name: "Outlier", hint: "Pick the word farthest from its nearest neighbor", metric: "Nearest",
       rule: "Maximize the distance to your word’s nearest neighbor." },
     gravity: { name: "Gravity", hint: "Find the word with the densest neighborhood", metric: "Gravity",
-      rule: "Pick the word with the strongest pull from all 4,999 other words in the dictionary.",
+      get rule() { return `Pick the word with the strongest pull from all ${(lexicon.words.length - 1).toLocaleString("en-US")} other words in the dictionary.`; },
       scoring: "Each word’s pull decreases exponentially with distance. Total gravity is multiplied by 10,000 and rounded for display." },
     nearest: { name: "Nearest", hint: "Find the closest pair", metric: "Distance",
       rule: "Find the closest pair of words." },
@@ -1491,15 +1495,22 @@ a { color: inherit; text-underline-offset: .2em; }
       status.textContent = t("距离 ", "Distance ") + formatMetric(puzzle.distances[slots[0]][slots[1]]);
       return;
     }
-    if (!locked() || mode === "projection") {
+    if (!locked()) {
       status.replaceChildren();
+      return;
+    }
+    if (mode === "projection") {
+      status.textContent = t("词嵌入给出的结果", "Embedding-based result");
       return;
     }
     const { value } = currentScore();
     const locale = t("zh-CN", "en-US");
-    const rank = preview ? `${t("参考", "Solution")} ${preview.index + 1} / ${preview.references.length}` :
-      t("第 ", "Rank ") + result.rank.toLocaleString(locale) + t(" 名 / ", " / ") + result.total.toLocaleString(locale);
-    status.replaceChildren(make("strong", "", rank), make("span", "", spec.metric + " " + formatMetric(value)));
+    const source = preview ? t("词嵌入给出的答案", "Embedding-based solution")
+      : t("词嵌入给出的排名", "Embedding-based rank");
+    const rank = preview ? `${preview.index + 1} / ${preview.references.length}`
+      : `${result.rank.toLocaleString(locale)} / ${result.total.toLocaleString(locale)}`;
+    status.replaceChildren(make("span", "score-source", source + " "),
+      make("strong", "", rank), make("span", "", spec.metric + " " + formatMetric(value)));
   }
 
   function render() {
@@ -1764,9 +1775,10 @@ a { color: inherit; text-underline-offset: .2em; }
       script.src = lang === "en" ? "lexicon-en-int8.js?v=1" : "lexicon-int8.js?v=6";
       script.onload = () => {
         const data = lang === "en" ? window.SemanticLexiconEN : window.SemanticLexicon;
-        if (data?.encoding === "int8" && data.words?.length === 5000 &&
-            data.vectors?.length === data.words.length && data.gravity?.length === data.words.length &&
-            data.styles?.length === data.words.length) resolve(data);
+        const count = data?.words?.length;
+        if (data?.encoding === "int8" && count >= SemanticBoard.drawCount &&
+            data.vectors?.length === count && data.gravity?.length === count &&
+            data.styles?.length === count) resolve(data);
         else reject(new Error("Incomplete dictionary"));
       };
       script.onerror = reject;
