@@ -519,7 +519,7 @@ a { color: inherit; text-underline-offset: .2em; }
       <h1>相去几何</h1>
       <div id="modes">
         <button id="mode" aria-expanded="false" aria-controls="choices" title="切换玩法">
-          <span id="mode-name">搭桥</span><span class="chevron" aria-hidden="true"></span>
+          <span id="mode-name">最近</span><span class="chevron" aria-hidden="true"></span>
         </button>
         <div id="choices" role="group" aria-label="选择玩法" hidden></div>
       </div>
@@ -1106,7 +1106,7 @@ a { color: inherit; text-underline-offset: .2em; }
                 scoring: "引力随余弦距离指数衰减。总和显示时乘以 10000 并四舍五入。" },
     nearest:  { name: "最近", size: 2, hint: "找到最近的两个词", metric: "距离",
                 rule: "找出最近的两个词。" },
-    diameter: { name: "直径", size: 2, hint: "找到最远的两个词", metric: "距离",
+    diameter: { name: "最远", size: 2, hint: "找到最远的两个词", metric: "距离",
                 rule: "找出最远的两个词。" },
     cluster:  { name: "聚集", size: 5, hint: "选五个词，让最远的一对尽量近", metric: "组内最大距离",
                 rule: "选五个词，其中相距最远的两个词越近越好。" },
@@ -1142,7 +1142,7 @@ a { color: inherit; text-underline-offset: .2em; }
       scoring: "Each word’s pull decreases exponentially with distance. Total gravity is multiplied by 10,000 and rounded for display." },
     nearest: { name: "Nearest", hint: "Find the closest pair", metric: "Distance",
       rule: "Find the closest pair of words." },
-    diameter: { name: "Diameter", hint: "Find the two words farthest apart", metric: "Distance",
+    diameter: { name: "Farthest", hint: "Find the two words farthest apart", metric: "Distance",
       rule: "Find the two words farthest apart." },
     cluster: { name: "Cluster", hint: "Pick five words to minimize the widest gap", metric: "Widest gap",
       rule: "Minimize the distance between the farthest pair among your five words." },
@@ -1162,6 +1162,12 @@ a { color: inherit; text-underline-offset: .2em; }
   const languageButton = $("language");
   const languageKey = "semantometry.language";
   const modeKey = "semantometry.mode";
+  const modeOrder = [
+    "nearest", "diameter", "neighbors", "isolated", "gravity",
+    "cluster", "volume", "cover", "split",
+    "bridge", "projection", "axis", "margin",
+    "contest", "answer"
+  ];
   let english = false, modes = zhModes, lexicon;
   const t = (zh, en) => english ? en : zh;
   // Keep the original markup as the source for static Chinese labels.
@@ -1202,12 +1208,12 @@ a { color: inherit; text-underline-offset: .2em; }
       option.lastChild.textContent = spec.hint;
     }
   }
-  let puzzle, seed, mode = "bridge";
+  let puzzle, seed, mode = modeOrder[0];
   try {
     const savedMode = localStorage.getItem(modeKey);
-    if (Object.hasOwn(modes, savedMode)) mode = savedMode;
+    if (modeOrder.includes(savedMode)) mode = savedMode;
   } catch {
-    // Keep the default when browser storage is unavailable.
+    // Keep the first mode when storage is unavailable.
   }
   const progressByLanguage = { zh: new Map(), en: new Map() };
   let progress = progressByLanguage.zh;
@@ -1680,7 +1686,8 @@ a { color: inherit; text-underline-offset: .2em; }
     if (open) choices.querySelector('[aria-current="true"]').focus();
   }
 
-  for (const [key, spec] of Object.entries(modes)) {
+  for (const key of modeOrder) {
+    const spec = modes[key];
     const option = make("button", "", spec.name);
     option.dataset.mode = key;
     option.append(make("small", "", spec.hint));
