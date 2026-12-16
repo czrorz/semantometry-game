@@ -180,7 +180,19 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   height: auto;
   translate: 0 .06em;
 }
-#instructions { margin-left: clamp(12px, 1.6vw, 32px); letter-spacing: .08em; }
+#instructions, #language { margin-left: clamp(12px, 1.6vw, 32px); letter-spacing: .08em; }
+#language { font-family: Georgia, "Semantometry Serif", serif; }
+#language:hover, #language:focus-visible { color: var(--ink); }
+html:lang(en) { font-family: Georgia, "Times New Roman", serif; }
+html:lang(en) :is(h1, #mode, #hint, .actions button, #instructions, .controls, h2) { letter-spacing: .015em; }
+html:lang(en) #choices { width: min(440px, 93vw); }
+html:lang(en) #choices button { display: grid; grid-template-columns: 5.6em 1fr; gap: .75em; }
+html:lang(en) .word { letter-spacing: 0; text-indent: 0; }
+html:lang(en) .candidate { padding-inline: .5em; }
+html:lang(en) .chain:not(.direction) .word-label { font-size: min(1em, calc(11.9cqw / var(--letters))); }
+html:lang(en) .chain.direction .word-label { font-size: min(1em, calc(18cqw / var(--letters))); }
+html:lang(en) .chain:not(.direction) .word { width: min(calc(3.2 * var(--word-size)), 11.9cqw); }
+html:lang(en) #rail { width: min(100%, 1600px); }
 
 /* Word field */
 #field {
@@ -404,7 +416,7 @@ a { color: inherit; text-underline-offset: .2em; }
 @media (max-width: 1050px) {
   #field { width: 87%; }
 }
-@media (max-width: 960px) {
+@media (max-width: 1050px) {
   :root { --head: clamp(90px, 14svh, 126px); }
   header {
     display: grid;
@@ -437,7 +449,7 @@ a { color: inherit; text-underline-offset: .2em; }
   #choices button { gap: 1em; padding-inline: 14px; }
   #choices small { font-size: 12px; }
   .number { gap: 3px; }
-  #instructions { margin-left: 6px; letter-spacing: 0; }
+  #instructions, #language { margin-left: 6px; letter-spacing: 0; }
   #shuffle { width: 30px; }
   #field { width: 100%; }
   .slot, .endpoint { padding: .2em 0; letter-spacing: .01em; text-indent: .01em; }
@@ -450,6 +462,31 @@ a { color: inherit; text-underline-offset: .2em; }
   }
   #status:not(:empty) + .actions:has(button:not([hidden])) { margin: 0; }
   .actions { gap: 2.5em; }
+}
+@media (min-width: 1051px) and (max-width: 1280px) {
+  html:lang(en) #hint { white-space: normal; max-width: 36%; }
+}
+@media (max-width: 760px) {
+  html:lang(en) .controls { font-size: 13px; }
+  html:lang(en) #hint { white-space: normal; }
+}
+@media (max-width: 560px) {
+  .number > span { display: none; }
+  #seed { width: 10.1ch; letter-spacing: 0; }
+  header { font-size: 13px; }
+  html:lang(en) h1 { font-size: 14px; }
+  #modes { margin-left: 8px; }
+  #mode { padding: 0; gap: 5px; }
+  #shuffle { width: 24px; }
+  html:lang(en) .candidate { font-size: calc(min(4.4vw, 18px) * var(--scale, 1)); }
+}
+@media (max-width: 395px) {
+  html:lang(en) h1 { display: none; }
+  html:lang(en) #modes { margin-left: 0; grid-column: 1 / 3; }
+}
+@media (max-width: 355px) {
+  h1 { display: none; }
+  #modes { margin-left: 0; grid-column: 1 / 3; }
 }
 @media (max-width: 400px) {
   #modes { margin-left: 6px; }
@@ -494,6 +531,7 @@ a { color: inherit; text-underline-offset: .2em; }
           </svg>
         </button>
         <button id="instructions">说明</button>
+        <button id="language" lang="en" aria-label="Switch to English">EN</button>
       </div>
     </header>
 
@@ -522,14 +560,15 @@ a { color: inherit; text-underline-offset: .2em; }
       <form method="dialog"><button autofocus>关闭</button></form>
     </div>
     <div class="copy">
-      <p>游戏所用的词向量未必能准确反映词语之间的语义关系。</p>
+      <p id="disclaimer">游戏所用的词向量未必能准确反映词语之间的语义关系。</p>
       <h3 id="rule-title"></h3>
       <p id="rule"></p>
       <p id="scoring"></p>
       <p id="operation"></p>
-      <h3>语义距离</h3>
-      <p><span id="distance-format">按词向量的余弦距离计分，显示时乘以 10000 并四舍五入。</span>词义也影响颜色、大小和位置，屏幕上的远近不计分。</p>
-      <p class="source">词表选自<a href="https://bcc.blcu.edu.cn/download" target="_blank" rel="noopener">北语 BCC 多领域词频表</a>，词向量由 OpenAI text-embedding-3-large 生成。</p>
+      <h3 id="distance-title">语义距离</h3>
+      <p><span id="distance-format">按词向量的余弦距离计分，显示时乘以 10000 并四舍五入。</span><span id="appearance-note">词义也影响颜色、大小和位置，屏幕上的远近不计分。</span></p>
+      <p class="source" lang="zh-CN" id="source-zh">词表选自<a href="https://bcc.blcu.edu.cn/download" target="_blank" rel="noopener">北语 BCC 多领域词频表</a>，词向量由 OpenAI text-embedding-3-large 生成。</p>
+      <p class="source" lang="en" id="source-en" hidden>Word lists by <a href="https://lingevo.com/resources/" target="_blank" rel="noopener">Lingevo</a>. Contains data derived from the <a href="https://anc.org/data/oanc/" target="_blank" rel="noopener">Open American National Corpus (OANC)</a>. Filtered with <a href="WordNet-LICENSE.txt" target="_blank" rel="noopener">WordNet 3.0</a>. Word vectors by OpenAI text-embedding-3-large.</p>
     </div>
   </dialog>
 
@@ -623,7 +662,6 @@ a { color: inherit; text-underline-offset: .2em; }
 })();
   </script>
 
-  <script src="lexicon-int8.js?v=3"></script>
 
   <!-- 计分 -->
   <script>
@@ -783,7 +821,7 @@ a { color: inherit; text-underline-offset: .2em; }
     const cut = mode === "split" ? cuts(distances) : null;
     const lower = mode === "volume" ? new Float64Array(16) : null;
     // Negate maximizing scores so the same comparison works for all modes.
-    const sign = directed || ["isolated", "gravity", "diameter", "volume"].includes(mode) ? -1 : 1;
+    const sign = directed || ["isolated", "gravity", "diameter"].includes(mode) ? -1 : 1;
     const compareScores = cut ? cut.compare : compare;
     const valueOf = cut ? cut.value : score => sign * score[0];
 
@@ -793,7 +831,7 @@ a { color: inherit; text-underline-offset: .2em; }
       if (mode === "axis") return { order: group, score: [sign * axisMatches(distances, axisOrder, group)] };
       if (mode === "margin") return { order: group, score: [sign * projectionMargin(distances, group)] };
       if (mode === "centroid") return { order: group, score: [centroidDistance(distances, group)] };
-      if (mode === "volume") return { order: group, score: [sign * simplexVolume(distances, group, lower)] };
+      if (mode === "volume") return { order: group, score: [simplexVolume(distances, group, lower)] };
       if (cut) return { order: group, score: maskOf(group) };
 
       const score = [];
@@ -1049,7 +1087,7 @@ a { color: inherit; text-underline-offset: .2em; }
   const status = $("status");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const modes = {
+  const zhModes = {
     bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
                 rule: "选五个词连接两端，按你排的顺序计分。最长的一段越短越好。" },
     projection: { name: "投影", size: 5, hint: "拖入五个词，从偏向左端排到偏向右端",
@@ -1076,8 +1114,8 @@ a { color: inherit; text-underline-offset: .2em; }
                 rule: "找出最远的两个词。" },
     cluster:  { name: "聚集", size: 5, hint: "选五个词，让最远的一对尽量近", metric: "组内最大距离",
                 rule: "选出的五个词两两配对，最大距离越小越好。" },
-    volume:   { name: "体积", size: 5, hint: "选五个词，让它们围成的体积尽量大", metric: "体积",
-                rule: "五个词在语义空间中构成一个四维单纯形。体积越大，排名越高。体积显示时乘以 100000 并四舍五入。" },
+    volume:   { name: "体积", size: 5, hint: "选五个词，让它们围成的体积尽量小", metric: "体积",
+                rule: "五个词在语义空间中构成一个四维单纯形。体积越小，排名越高。体积显示时乘以 100000 并四舍五入。" },
     cover:    { name: "覆盖", size: 5, hint: "选五个词，让其余词都靠近某个已选词", metric: "覆盖半径",
                 rule: "选五个词，其余各词与最近的已选词配对。最大距离就是覆盖半径，越小越好。" },
     split:    { name: "分割", size: 10, hint: "选十个词，让跨组最近的一对尽量远", metric: "跨组最短距离",
@@ -1088,7 +1126,86 @@ a { color: inherit; text-underline-offset: .2em; }
                 rule: "任选两词查看距离，搭桥的端点也可选。" }
   };
 
+  const enModes = {
+    bridge: { name: "Bridge", hint: "Drag in five words to minimize the longest link", metric: "Longest link",
+      rule: "Connect the two endpoints with five words. Your longest link determines your score. Shorter is better." },
+    projection: { name: "Projection", hint: "Arrange five words from left to right along the axis",
+      rule: "Project each word onto the line between the endpoints. Arrange five words in order of their projected positions, from left to right." },
+    axis: { name: "Axis", hint: "Choose endpoints that put the five words in order", metric: "In order",
+      rule: "Drag in two endpoints so the five fixed words project onto the axis in the order shown.",
+      scoring: "Each of the ten pairs scores a point if the first word projects to the left of the second or to the same position." },
+    centroid: { name: "Centroid", hint: "Bring the average of five words close to the target", metric: "Distance",
+      rule: "The centroid is the average of your five word vectors. Minimize its Euclidean distance to the target.",
+      scoring: "Distances are multiplied by 10,000 and rounded for display." },
+    margin: { name: "Margin", hint: "Choose endpoints to give the target the biggest lead", metric: "Lead",
+      rule: "Drag in two endpoints to set the direction. Try to project the target farther to the right than any of the other 18 words.",
+      scoring: "The lead is the target’s projection minus the highest competing projection along the unit direction. A negative score means the target trails. Scores are multiplied by 10,000 and rounded for display." },
+    center: { name: "Center", hint: "Pick the word closest to its farthest neighbor", metric: "Farthest",
+      rule: "Pick one word. Minimize its distance to the farthest other word." },
+    isolated: { name: "Outlier", hint: "Pick the word farthest from its nearest neighbor", metric: "Nearest",
+      rule: "Pick one word. Maximize its distance to the nearest other word." },
+    gravity: { name: "Gravity", hint: "Find the word with the densest neighborhood", metric: "Gravity",
+      rule: "All 4,999 other words in the dictionary contribute to a word’s gravity. Closer words contribute more. Pick the word with the strongest total pull.",
+      scoring: "The pull decreases exponentially with cosine distance. Gravity is multiplied by 10,000 and rounded for display. Only the 20 words in play are ranked." },
+    nearest: { name: "Nearest", hint: "Find the closest pair", metric: "Distance",
+      rule: "Choose the two words with the shortest distance between them." },
+    diameter: { name: "Diameter", hint: "Find the two words farthest apart", metric: "Distance",
+      rule: "Choose the two words with the greatest distance between them." },
+    cluster: { name: "Cluster", hint: "Pick five words that stay close together", metric: "Widest gap",
+      rule: "Minimize the largest distance between any two of your five words." },
+    volume: { name: "Volume", hint: "Choose five words that enclose the least volume", metric: "Volume",
+      rule: "Five words form a four-dimensional simplex. Smaller volumes rank higher. Volumes are multiplied by 100,000 and rounded for display." },
+    cover: { name: "Cover", hint: "Keep every word near one of your five picks", metric: "Radius",
+      rule: "Each remaining word is paired with your nearest pick. Minimize the longest of these distances." },
+    split: { name: "Split", hint: "Separate the words into two groups of ten", metric: "Closest gap",
+      rule: "Choose ten words. Maximize the shortest of the 100 distances between a chosen word and an unchosen word." },
+    contest: { name: "Contest", hint: "Take turns picking three words each to win territory",
+      rule: "Gold goes first. Each word belongs to the player with the closest pick. Ties go to the earlier pick. After six turns, whoever controls more words wins." },
+    answer: { name: "Measure", hint: "Pick any two words to see their distance",
+      rule: "Measure the distance between two words. You can also pick the bridge endpoints." }
+  };
+  for (const [key, spec] of Object.entries(enModes)) spec.size = zhModes[key].size;
+
+  const languageButton = $("language");
+  const languageKey = "semantometry.language";
   const modeKey = "semantometry.mode";
+  let english = false, modes = zhModes, lexicon;
+  const t = (zh, en) => english ? en : zh;
+  // Keep the original markup as the source for static Chinese labels.
+  const labels = [
+    ["h1", "Semantometry"], ["#mode", "Change mode", "title"],
+    ["#choices", "Choose a mode", "aria-label"], [".number", "Enter a seed and press Enter", "title"],
+    [".number span", "Seed"], ["#seed", "Seed", "aria-label"],
+    ["#shuffle", "New puzzle", "aria-label"], ["#shuffle", "New puzzle", "title"],
+    ["#instructions", "Help"], ["#field", "Words", "aria-label"],
+    ["#submit", "Submit"], ["#next-reference", "Next"], ["#retry", "Retry"],
+    ["#help-title", "How to play"], ["#help button", "Close"],
+    ["#disclaimer", "Word vectors may miss some connections between words."],
+    ["#distance-title", "Semantic distance"],
+    ["#distance-format", "Scores use cosine distance between word vectors. Distances are multiplied by 10,000 and rounded for display. "],
+    ["#appearance-note", "Meaning also affects color, size and position. Spacing on the screen does not affect scores."]
+  ].map(([selector, en, attr]) => {
+    const node = document.querySelector(selector);
+    const zh = attr ? node.getAttribute(attr) : node.textContent;
+    return () => attr ? node.setAttribute(attr, t(zh, en)) : node.textContent = t(zh, en);
+  });
+
+  function localize() {
+    document.documentElement.lang = english ? "en" : "zh-CN";
+    for (const update of labels) update();
+    document.title = document.querySelector("h1").textContent;
+    languageButton.textContent = t("EN", "中文");
+    languageButton.lang = t("en", "zh-CN");
+    languageButton.setAttribute("aria-label", t("Switch to English", "切换至中文"));
+    $("source-zh").hidden = english;
+    $("source-en").hidden = !english;
+    modes = english ? enModes : zhModes;
+    for (const option of choices.children) {
+      const spec = modes[option.dataset.mode];
+      option.firstChild.textContent = spec.name;
+      option.lastChild.textContent = spec.hint;
+    }
+  }
   let puzzle, seed, mode = "bridge";
   try {
     const savedMode = localStorage.getItem(modeKey);
@@ -1097,7 +1214,8 @@ a { color: inherit; text-underline-offset: .2em; }
   } catch {
     // Keep the default when browser storage is unavailable.
   }
-  const progress = new Map();
+  const progressByLanguage = { zh: new Map(), en: new Map() };
+  let progress = progressByLanguage.zh;
   let slots, result, preview;
   let drag = null;
 
@@ -1108,13 +1226,16 @@ a { color: inherit; text-underline-offset: .2em; }
     return element;
   }
 
+  const textMeasure = document.createElement("canvas").getContext("2d");
+  if (textMeasure) textMeasure.font = '100px Georgia, "Times New Roman", serif';
   function makeWord(tag, kind, index) {
     const word = make(tag, "word " + kind);
     if (index !== null) {
       const { color, scale } = puzzle.styles[index];
       const text = puzzle.words[index];
       const label = make("span", "word-label", text);
-      label.style.setProperty("--letters", text.length);
+      const em = english && textMeasure ? textMeasure.measureText(text).width / 100 : text.length;
+      label.style.setProperty("--letters", em);
       word.append(label);
       word.style.color = color;
       word.style.setProperty("--scale", scale);
@@ -1139,12 +1260,16 @@ a { color: inherit; text-underline-offset: .2em; }
 
   function start(number) {
     cancelDrag();
-    progress.clear();
-    const firstDraw = !puzzle;
+    progressByLanguage.zh.clear();
+    progressByLanguage.en.clear();
     seed = number;
-    puzzle = SemanticBoard.draw(seed, window.SemanticLexicon);
+    drawPuzzle();
+  }
+
+  function drawPuzzle() {
+    puzzle = SemanticBoard.draw(seed, lexicon);
     showSeed();
-    const hash = "#" + seedInput.value;
+    const hash = (english ? "#en-" : "#") + seedInput.value;
     if (location.hash !== hash) location.replace(hash);
 
     field.replaceChildren();
@@ -1155,8 +1280,8 @@ a { color: inherit; text-underline-offset: .2em; }
       field.append(label);
     }
     showMode();
-    // The initial ResizeObserver callback already lays out the first puzzle.
-    if (!firstDraw) SemanticBoard.scatter(field, seed, puzzle.styles);
+    // The first resize may have fired while the dictionary was downloading.
+    layoutBoard();
   }
 
   function usesSlots() {
@@ -1170,7 +1295,7 @@ a { color: inherit; text-underline-offset: .2em; }
     $("hint").textContent = modes[mode].hint;
     game.classList.toggle("uses-rail", usesSlots());
     rail.hidden = !usesSlots() && mode !== "centroid";
-    rail.setAttribute("aria-label", mode === "centroid" ? "目标词" : "已选词");
+    rail.setAttribute("aria-label", mode === "centroid" ? t("目标词", "Target") : t("已选词", "Selected words"));
     slots = saved?.slots ?? Array(modes[mode].size).fill(null);
     result = saved?.result ?? null;
     preview = saved?.preview ?? null;
@@ -1193,7 +1318,7 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   function formatMetric(value) {
-    if (mode === "axis") return value + " / 10 对";
+    if (mode === "axis") return value + t(" / 10 对", " / 10 pairs");
     const scale = mode === "volume" ? 100000 : 10000;
     const text = (value * scale).toFixed(0);
     return text === "-0" ? "0" : text;
@@ -1257,7 +1382,7 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   function targetWord() {
-    const target = make("div", "target", "目标");
+    const target = make("div", "target", t("目标", "Target"));
     target.append(makeWord("span", "endpoint", 20));
     return target;
   }
@@ -1349,20 +1474,20 @@ a { color: inherit; text-underline-offset: .2em; }
     $("retry").hidden = match ? !complete : !result || !!preview;
     $("next-reference").hidden = !preview;
     $("compare").hidden = !scored || mode === "projection";
-    $("compare").textContent = preview ? "返回" : "查看参考";
+    $("compare").textContent = preview ? t("返回", "Back") : t("查看参考", "Examples");
     if (match) {
       const { points: [gold, violet], turn } = match;
       const side = complete ? (gold > violet ? 0 : 1) : turn % 2;
-      const name = side === 0 ? "金方" : "紫方";
+      const name = side === 0 ? t("金方", "Gold") : t("紫方", "Violet");
       const tied = complete && gold === violet;
-      const message = tied ? "平局" : complete ? name + "胜" : "轮到" + name;
+      const message = tied ? t("平局", "Draw") : complete ? name + t("胜", " wins") : t("轮到" + name, name + "’s turn");
       const score = make("strong");
-      score.append(make("span", "gold", "金 " + gold), make("span", "violet", "紫 " + violet));
+      score.append(make("span", "gold", t("金 ", "Gold ") + gold), make("span", "violet", t("紫 ", "Violet ") + violet));
       status.replaceChildren(score, make("span", tied ? "" : side === 0 ? "gold" : "violet", message));
       return;
     }
     if (mode === "answer" && complete) {
-      status.textContent = "距离 " + formatMetric(puzzle.distances[slots[0]][slots[1]]);
+      status.textContent = t("距离 ", "Distance ") + formatMetric(puzzle.distances[slots[0]][slots[1]]);
       return;
     }
     if (!locked() || mode === "projection") {
@@ -1370,8 +1495,9 @@ a { color: inherit; text-underline-offset: .2em; }
       return;
     }
     const { value } = currentScore();
-    const rank = preview ? `参考 ${preview.index + 1} / ${preview.references.length}` :
-      "第 " + result.rank.toLocaleString("zh-CN") + " 名 / " + result.total.toLocaleString("zh-CN");
+    const locale = t("zh-CN", "en-US");
+    const rank = preview ? `${t("参考", "Example")} ${preview.index + 1} / ${preview.references.length}` :
+      t("第 ", "Rank ") + result.rank.toLocaleString(locale) + t(" 名 / ", " / ") + result.total.toLocaleString(locale);
     status.replaceChildren(make("strong", "", rank), make("span", "", spec.metric + " " + formatMetric(value)));
   }
 
@@ -1388,7 +1514,7 @@ a { color: inherit; text-underline-offset: .2em; }
       const side = finished ? match.owners[index] : match && chosen ? position % 2 : null;
       word.classList.toggle("gold", side === 0);
       word.classList.toggle("violet", side === 1);
-      if (side != null) word.setAttribute("aria-label", puzzle.words[index] + (side ? "，紫方" : "，金方"));
+      if (side != null) word.setAttribute("aria-label", puzzle.words[index] + (side ? t("，紫方", ", Violet") : t("，金方", ", Gold")));
       else word.removeAttribute("aria-label");
       word.classList.toggle("away", (index >= 20 && mode !== "answer") || (usesRail && chosen));
       word.disabled = locked() || finished || (!!match && chosen);
@@ -1449,7 +1575,11 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   $("submit").addEventListener("click", submit);
-  $("retry").addEventListener("click", reset);
+  $("retry").addEventListener("click", () => {
+    if (mode === "contest") return reset();
+    progress.set(mode, { slots });
+    showMode();
+  });
   $("compare").addEventListener("click", () => {
     if (drag || $("compare").hidden) return;
     preview = preview ? null : {
@@ -1557,6 +1687,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
   for (const [key, spec] of Object.entries(modes)) {
     const option = make("button", "", spec.name);
+    option.dataset.mode = key;
     option.append(make("small", "", spec.hint));
     option.setAttribute("aria-current", mode === key);
     option.addEventListener("click", () => {
@@ -1599,20 +1730,21 @@ a { color: inherit; text-underline-offset: .2em; }
     const spec = modes[mode];
     $("rule-title").textContent = spec.name;
     $("rule").textContent = spec.rule;
-    $("operation").textContent = mode === "axis" || mode === "margin" ? "把两个词拖到左右两端。拖到另一端可交换，拖回上方取消。" :
-      mode === "projection" ? "拖到另一个已选词上交换位置，拖回上方取消。" :
-      mode === "bridge" ? "拖到底部选中，拖回上方取消。" :
-      mode === "contest" ? "只要还没落子，即使是对方的词也能选。落子后不能撤回。" :
-      "点词选中，再点取消。";
+    $("operation").textContent = mode === "axis" || mode === "margin"
+      ? t("把两个词拖到左右两端。拖到另一端可交换，拖回上方取消。", "Drag a word to each end. Drag it to the other end to swap, or back to the field to remove it.") :
+      mode === "projection" ? t("拖到另一个已选词上交换位置，拖回上方取消。", "Drag words to the bottom. Drop one on another to swap, or drag it back to remove it.") :
+      mode === "bridge" ? t("拖到底部选中，拖回上方取消。", "Drag a word to the bottom to add it, or back to the field to remove it.") :
+      mode === "contest" ? t("只要还没落子，即使是对方的词也能选。落子后不能撤回。", "You can pick any word that hasn’t been played, even in your opponent’s territory. Moves are final.") :
+      t("点词选中，再点取消。", "Tap a word to select it. Tap again to remove it.");
     const scoring = $("scoring");
     $("distance-format").hidden = !!spec.scoring || mode === "projection" || mode === "volume";
     scoring.hidden = !spec.scoring && (spec.size === 2 || mode === "contest");
     scoring.textContent = spec.scoring ? spec.scoring : mode === "projection"
-      ? "左端为 0%，右端为 100%。"
-      : mode === "volume" ? "固定其中四个词，第五个词离它们张成的三维空间越远，体积越大。"
+      ? t("左端为 0%，右端为 100%。", "The left endpoint is 0% and the right endpoint is 100%.")
+      : mode === "volume" ? t("固定其中四个词，第五个词越靠近它们张成的三维空间，体积越小。", "With four words fixed, volume shrinks as the fifth approaches the three-dimensional space they span.")
       : ["isolated", "split"].includes(mode)
-      ? "若相同，再比第二短的距离，依此类推。"
-      : "若相同，再比第二长的距离，依此类推。";
+      ? t("若相同，再比第二短的距离，依此类推。", "Ties are broken by the next shortest distance, and so on.")
+      : t("若相同，再比第二长的距离，依此类推。", "Ties are broken by the next longest distance, and so on.");
     $("help").showModal();
     $("help").scrollTop = 0;
   });
@@ -1622,13 +1754,73 @@ a { color: inherit; text-underline-offset: .2em; }
         event.clientY < bounds.top || event.clientY > bounds.bottom) $("help").close();
   });
 
-  const lexicon = window.SemanticLexicon;
-  if (lexicon?.encoding !== "int8" || lexicon.vectors.length !== lexicon.words.length ||
-      lexicon.gravity?.length !== lexicon.words.length) {
-    modeButton.disabled = seedInput.disabled = $("shuffle").disabled = true;
-    status.textContent = "词库加载失败，请确认 lexicon-int8.js 与游戏放在一起。";
-    return;
+  const dictionaries = new Map();
+  function loadDictionary(lang) {
+    if (dictionaries.has(lang)) return dictionaries.get(lang);
+    const request = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = lang === "en" ? "lexicon-en-int8.js?v=1" : "lexicon-int8.js?v=6";
+      script.onload = () => {
+        const data = lang === "en" ? window.SemanticLexiconEN : window.SemanticLexicon;
+        if (data?.encoding === "int8" && data.words?.length === 5000 &&
+            data.vectors?.length === data.words.length && data.gravity?.length === data.words.length &&
+            data.styles?.length === data.words.length) resolve(data);
+        else reject(new Error("Incomplete dictionary"));
+      };
+      script.onerror = reject;
+      document.head.append(script);
+    });
+    dictionaries.set(lang, request);
+    return request;
   }
+
+  let requestId = 0;
+  async function switchLanguage(lang, number) {
+    const id = ++requestId;
+    cancelDrag();
+    menu(false);
+    if (!puzzle) {
+      english = lang === "en";
+      localize();
+      $("mode-name").textContent = modes[mode].name;
+      $("hint").textContent = modes[mode].hint;
+    }
+    game.setAttribute("aria-busy", "true");
+    field.inert = tray.inert = true;
+    modeButton.disabled = seedInput.disabled = $("shuffle").disabled = languageButton.disabled = $("instructions").disabled = true;
+    status.textContent = t("正在加载词库…", "Loading words…");
+    let data;
+    try {
+      data = await loadDictionary(lang);
+    } catch {
+      dictionaries.delete(lang);
+      if (id !== requestId) return;
+      status.textContent = t("词库加载失败，请检查词库文件后重试。", "Couldn’t load the dictionary. Check the word file and try again.");
+      if (puzzle) {
+        const previousHash = (english ? "#en-" : "#") + seedInput.value;
+        if (location.hash !== previousHash) location.replace(previousHash);
+      }
+      return;
+    } finally {
+      if (id === requestId) {
+        game.removeAttribute("aria-busy");
+        languageButton.disabled = $("instructions").disabled = false;
+        field.inert = tray.inert = !data && !puzzle;
+        modeButton.disabled = seedInput.disabled = $("shuffle").disabled = !data && !puzzle;
+      }
+    }
+    if (id !== requestId) return;
+    if (puzzle) progress.set(mode, { slots, result, preview });
+    lexicon = data;
+    english = lang === "en";
+    progress = progressByLanguage[lang];
+    localize();
+    try { localStorage.setItem(languageKey, lang); } catch { /* The URL still records the language. */ }
+    if (seed === number) drawPuzzle();
+    else start(number);
+    document.fonts.ready.then(layoutBoard);
+  }
+  languageButton.addEventListener("click", () => switchLanguage(english ? "zh" : "en", seed ?? seedFromHash()));
   $("shuffle").addEventListener("click", () => start(randomSeed()));
   seedInput.addEventListener("focus", () => seedInput.select());
   seedInput.addEventListener("beforeinput", event => {
@@ -1662,20 +1854,26 @@ a { color: inherit; text-underline-offset: .2em; }
     else showSeed();
   });
   function seedFromHash() {
-    return parseSeed(location.hash.slice(1)) ?? randomSeed();
+    return parseSeed(location.hash.replace(/^#(?:en-)?/, "")) ?? randomSeed();
   }
-  window.addEventListener("hashchange", () => {
+  function openPuzzle() {
+    let lang = location.hash.startsWith("#en-") ? "en" : "zh";
+    if (!location.hash) {
+      try { if (localStorage.getItem(languageKey) === "en") lang = "en"; } catch { /* Default to Chinese. */ }
+    }
     const next = seedFromHash();
-    if (next !== seed) start(next);
-  });
-  start(seedFromHash());
+    if (!puzzle || (lang === "en") !== english || game.hasAttribute("aria-busy")) switchLanguage(lang, next);
+    else if (next !== seed) start(next);
+  }
+  window.addEventListener("hashchange", openPuzzle);
+  openPuzzle();
   function layoutBoard() {
+    if (!puzzle) return;
     SemanticBoard.scatter(field, seed, puzzle.styles);
     scheduleRailMask();
     drawScoreLine();
   }
   new ResizeObserver(layoutBoard).observe(field);
-  document.fonts.ready.then(layoutBoard);
 })();
   </script>
 </body>
