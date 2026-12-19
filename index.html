@@ -59,6 +59,7 @@ button, input {
   -webkit-tap-highlight-color: transparent;
 }
 button { cursor: pointer; touch-action: manipulation; }
+.tools button > span, .actions button > span, .dialog-head button > span { display: inline-block; }
 button:disabled { cursor: default; }
 button:focus-visible, a:focus-visible {
   outline: 1px solid currentColor;
@@ -102,7 +103,7 @@ header {
 h1 {
   color: var(--ink);
   translate: 0 -1px;
-  font-size: clamp(17px, 1.32vw, 24px);
+  font-size: clamp(23.375px, 1.815vw, 33px);
   font-weight: 500;
   letter-spacing: .24em;
   white-space: nowrap;
@@ -125,14 +126,18 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   letter-spacing: .1em;
   gap: 10px;
 }
-.chevron {
+/* Rotate the mark inside the horizontal filter, not the filter itself. */
+.chevron::before {
+  content: "";
+  display: block;
+  box-sizing: border-box;
   width: 7px;
   height: 7px;
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-2px) rotate(45deg);
 }
-#mode[aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
+#mode[aria-expanded="true"] .chevron::before { transform: translateY(2px) rotate(225deg); }
 #choices {
   position: absolute;
   top: calc(100% + 6px);
@@ -176,6 +181,7 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
   width: 36px;
 }
 #shuffle svg {
+  display: block;
   width: min(.9em, 15px);
   height: auto;
   translate: 0 .06em;
@@ -183,7 +189,7 @@ header button, .dialog-head button, .actions button { min-height: 40px; }
 #instructions, #language { margin-left: clamp(12px, 1.6vw, 32px); letter-spacing: .08em; }
 #language { font-family: Georgia, "Semantometry Serif", serif; }
 #language:lang(en) { translate: 0 1px; }
-#language:hover, #language:focus-visible { color: var(--ink); }
+#language:focus-visible { color: var(--ink); }
 html:lang(en) { font-family: Georgia, "Times New Roman", serif; }
 /* The open menu must sit above both tray labels and dragged words. */
 html:lang(en) header:has(#mode[aria-expanded="true"]) { z-index: 3; }
@@ -211,8 +217,14 @@ html:lang(en) #rail { width: min(100%, 1600px); }
   width: 100%;
   height: 100%;
 }
-#score-line { pointer-events: none; }
+#score-line { pointer-events: none; --line: white; }
+#score-line, .link::before {
+  filter: blur(clamp(.55px, calc(var(--word-size) * .022), .85px))
+          drop-shadow(0 0 calc(var(--word-size) * .085) var(--line));
+}
+#candidates { font-size: var(--word-size); }
 .word {
+  --blur-ratio: .03;
   color: var(--ink);
   font-size: calc(var(--word-size) * var(--scale, 1));
   font-weight: 400;
@@ -249,7 +261,6 @@ html:lang(en) #rail { width: min(100%, 1600px); }
   opacity: 0;
   transition: opacity 90ms ease-out;
 }
-.candidate[aria-pressed="true"]::before,
 .candidate.gold::before, .candidate.violet::before { opacity: 1; }
 .candidate:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 .candidate.gold::before { border-color: color-mix(in srgb, var(--gold) 90%, white); }
@@ -323,7 +334,12 @@ html:lang(en) #rail { width: min(100%, 1600px); }
   flex: none;
   padding-inline: var(--mask-pad);
   pointer-events: none;
+  /* Use the screen's base size even for smaller words and fitted rows. */
+  --r: calc(var(--word-size) * var(--blur-ratio) / var(--board-fit, 1));
+  filter: var(--lens, blur(var(--r)));
 }
+.word:focus-visible { --blur-ratio: .02; }
+.word:is([aria-pressed="true"], .slot, .dragging) { --blur-ratio: .01; }
 /* Include the mask padding in the label bounds without enlarging the button. */
 .candidate .word-label { margin-inline: calc(-1 * var(--mask-pad)); }
 .chain .word-label {
@@ -341,8 +357,11 @@ html:lang(en) #rail { width: min(100%, 1600px); }
 .link::before {
   content: "";
   position: absolute;
-  inset: 0;
-  background: var(--line);
+  /* Let the word cutouts mask the halo as well as the 1px stroke. */
+  inset: -10px 0;
+  padding-block: 10px;
+  background: var(--line) content-box;
+  pointer-events: none;
   mask-image: var(--cuts, none);
   mask-composite: intersect;
 }
@@ -398,6 +417,7 @@ dialog::backdrop { background: rgb(0 0 0 / 68%); }
 .dialog-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   justify-content: space-between;
   background: var(--surface);
   padding: 18px 0 8px;
@@ -412,8 +432,7 @@ h2 { font-size: 19px; letter-spacing: .1em; }
 a { color: inherit; text-underline-offset: .2em; }
 
 @media (hover: hover) {
-  #choices button:hover { background: #222228; color: var(--ink); }
-  .candidate[aria-pressed="false"]:enabled:hover::before { opacity: .18; }
+  :where(.game:not(.moving)) .word:where(:hover) { --blur-ratio: .02; }
 }
 @media (prefers-reduced-motion: reduce) {
   .candidate::before { transition: none; }
@@ -449,7 +468,7 @@ a { color: inherit; text-underline-offset: .2em; }
 @media (max-width: 640px) {
   :root { --word-size: clamp(16px, 4.8vw, 21px); --band: clamp(112px, 16svh, 154px); }
   .game { min-height: 600px; }
-  h1 { font-size: 16px; letter-spacing: .11em; }
+  h1 { font-size: 22px; letter-spacing: .11em; }
   #mode { padding: 0 5px; gap: 7px; }
   #modes { position: static; margin-left: clamp(10px, 3.6vw, 22px); }
   #choices { top: 56%; font-size: 13px; }
@@ -482,7 +501,7 @@ a { color: inherit; text-underline-offset: .2em; }
   .number > span { display: none; }
   #seed { width: 10.1ch; letter-spacing: 0; }
   header { font-size: 13px; }
-  html:lang(en) h1 { font-size: 14px; }
+  html:lang(en) h1 { font-size: 19.25px; }
   #modes { margin-left: 8px; }
   #mode { padding: 0; gap: 5px; }
   #shuffle { width: 24px; }
@@ -503,7 +522,7 @@ a { color: inherit; text-underline-offset: .2em; }
   #shuffle { width: 25px; }
 }
 @media (max-width: 370px) {
-  h1 { font-size: 15px; }
+  h1 { font-size: 20.625px; }
   #choices { font-size: 12px; }
 }
 @media (max-height: 620px) and (min-width: 641px) {
@@ -516,6 +535,9 @@ a { color: inherit; text-underline-offset: .2em; }
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+    <defs id="lenses"></defs>
+  </svg>
 
   <main class="game">
     <header>
@@ -533,13 +555,15 @@ a { color: inherit; text-underline-offset: .2em; }
           <input id="seed" aria-label="种子" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false">
         </label>
         <button id="shuffle" aria-label="换一题" title="换一题">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M7 8 12 3 21 12M16 12H21V7"/>
-            <path d="M17 16 12 21 3 12M8 12H3V17"/>
-          </svg>
+          <span aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M7 8 12 3 21 12M16 12H21V7"/>
+              <path d="M17 16 12 21 3 12M8 12H3V17"/>
+            </svg>
+          </span>
         </button>
-        <button id="instructions">说明</button>
-        <button id="language" lang="en" aria-label="Switch to English">EN</button>
+        <button id="instructions"><span>说明</span></button>
+        <button id="language" lang="en" aria-label="Switch to English"><span>EN</span></button>
       </div>
     </header>
 
@@ -552,10 +576,10 @@ a { color: inherit; text-underline-offset: .2em; }
       <div class="controls">
         <div id="status" role="status"></div>
         <div class="actions">
-          <button id="submit" hidden>提交</button>
-          <button id="next-reference" hidden>下一组</button>
-          <button id="compare" hidden>查看参考</button>
-          <button id="retry" hidden>重试</button>
+          <button id="submit" hidden><span>提交</span></button>
+          <button id="next-reference" hidden><span>下一组</span></button>
+          <button id="compare" hidden><span>查看参考</span></button>
+          <button id="retry" hidden><span>重试</span></button>
         </div>
       </div>
     </footer>
@@ -565,7 +589,7 @@ a { color: inherit; text-underline-offset: .2em; }
   <dialog id="help" aria-labelledby="help-title">
     <div class="dialog-head">
       <h2 id="help-title">说明</h2>
-      <form method="dialog"><button autofocus>关闭</button></form>
+      <form method="dialog"><button autofocus><span>关闭</span></button></form>
     </div>
     <div class="copy">
       <p id="disclaimer">游戏所用的词向量未必能准确反映词语之间的语义关系。</p>
@@ -1047,6 +1071,7 @@ a { color: inherit; text-underline-offset: .2em; }
     // Only shrink on screens too small even for tightly packed rows.
     const needed = Math.ceil(items.length / Math.max(1, Math.floor(columns)));
     const fit = Math.min(1, columns, rows / needed);
+    field.style.setProperty("--board-fit", fit);
     const generate = fit < 1 ? looseRows : anchors;
     const points = generate(items.length, columns, rows, randomFrom(seed, 0x82f90437));
     const free = points.map(point => {
@@ -1089,6 +1114,145 @@ a { color: inherit; text-underline-offset: .2em; }
   const seedDigits = seedInput.maxLength;
   const status = $("status");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  // Horizontal preset from the blur study. Integrate the same sampled
+  // profiles over each pixel, independently on the two axes.
+  const lenses = $("lenses");
+  const svg = "http://www.w3.org/2000/svg";
+  function blurAxis(radius, weight) {
+    const resolution = 1024;
+    const profile = new Float64Array(resolution+1);
+    const area = new Float64Array(resolution+1);
+    for (let i=0; i<=resolution; i++) {
+      profile[i] = weight(2*i/resolution-1);
+      if (i) area[i] = area[i-1] + (profile[i-1]+profile[i])*.5;
+    }
+    function integral(t) {
+      if (t <= -1) return 0;
+      if (t >= 1) return area[resolution];
+      const x = (t+1)*resolution/2;
+      const i = Math.floor(x), f = x-i;
+      return area[i] + f*(profile[i] + .5*f*(profile[i+1]-profile[i]));
+    }
+    function kernel(scale) {
+      // Each axis is a separate 1-D pass, bounded to 15 taps as before.
+      const r = Math.min(7.5,radius*scale);
+      if (r <= .5 || !area[resolution]) return [1];
+      const half = Math.ceil(r-.5), weights = [];
+      // Integrate each pixel's actual coverage so the outer taps fade in
+      // continuously as the support crosses a pixel boundary.
+      let left = 0;
+      for (let i=-half; i<=half; i++) {
+        const right = integral((i+.5)/r);
+        weights.push((right-left)/area[resolution]);
+        left = right;
+      }
+      return weights;
+    }
+    return {kernel};
+  }
+  const axes = [
+    blurAxis(3.8, t => .5 + .5*Math.cos(Math.PI*t)),
+    blurAxis(.48, () => 1)
+  ];
+  const titleAxes = [axes[0], axes[0]];
+
+  // SVG first convolves the source along X, then convolves that result along Y.
+  // Keep one filter per label position so its radius can change continuously.
+  function lens(index, scale, profiles = axes) {
+    const id = "lens-"+index;
+    let filter = document.getElementById(id);
+    if (!filter) {
+      filter = document.createElementNS(svg,"filter");
+      filter.id = id;
+      for (const [attr,v] of Object.entries({x:"-50%",y:"-50%",width:"200%",height:"200%",
+          "color-interpolation-filters":"sRGB"})) filter.setAttribute(attr,v);
+      for (let i=0; i<2; i++) {
+        const pass = document.createElementNS(svg,"feConvolveMatrix");
+        pass.setAttribute("in",i === 0 ? "SourceGraphic" : "horizontalPass");
+        if (i === 0) pass.setAttribute("result","horizontalPass");
+        pass.setAttribute("divisor","1");
+        pass.setAttribute("edgeMode","none");
+        filter.append(pass);
+      }
+    }
+    profiles.forEach((axis,i) => {
+      const pass = filter.children[i];
+      const weights = axis.kernel(scale);
+      const order = i === 0 ? weights.length+" 1" : "1 "+weights.length;
+      const matrix = weights.join(" ");
+      if (pass.getAttribute("order") !== order) pass.setAttribute("order",order);
+      if (pass.getAttribute("kernelMatrix") !== matrix) pass.setAttribute("kernelMatrix",matrix);
+    });
+    if (!filter.parentNode) lenses.append(filter);
+    return 'url("#'+id+'")';
+  }
+  const focus = new WeakMap();
+  let frame = 0;
+  function requestFocusFrame() {
+    if (!frame) frame = requestAnimationFrame(paint);
+  }
+  function paint(now) {
+    frame = 0;
+    const base = parseFloat(getComputedStyle(field).fontSize)*devicePixelRatio;
+    const targets = Array.from(game.querySelectorAll(".word-label"), (label,index) => {
+      const word = label.parentElement;
+      const size = base / (Number(word.style.scale) || 1);
+      const target = size * Number(getComputedStyle(word).getPropertyValue("--blur-ratio"));
+      return {label, index, target, pressed:word.getAttribute("aria-pressed") === "true"};
+    });
+
+    // Keep UI filter IDs independent of the number of words and open panels.
+    // Measure from the same screen base, at half the word strength.
+    function collectUI(root, selector, group) {
+      root.querySelectorAll(selector).forEach((label,i) => {
+        if (!label.getClientRects().length) return;
+        const control = label.closest("button, .number") || label;
+        const pressed = control.matches('button:active, [aria-current="true"], [aria-expanded="true"], .number:focus-within');
+        const keyboardFocus = control.matches(":focus-visible, .source:focus-within");
+        const title = label.matches("h1");
+        const ratio = title ? .05 : (pressed ? .005 : keyboardFocus ? .01 : .015);
+        const target = base * ratio;
+        targets.push({label, index:group+i, target, pressed, ui:true, profiles:title ? titleAxes : axes});
+      });
+    }
+    collectUI(game, "h1, #mode > span, #hint, .number > *, .tools button > span, #status, .actions button > span", "ui-");
+    collectUI(rail, ".target-caption, .arrow, .measure, .projection-value", "rail-");
+    if (!choices.hidden) collectUI(choices, "button > *", "menu-");
+    if ($("help").open) collectUI($("help"), "h2, button > span, .copy > *", "help-");
+
+    targets.forEach(({label,index,target,pressed,ui,profiles}) => {
+      let state = focus.get(label);
+      if (!state || state.index !== index) {
+        state = {index, from:target, target, value:target, start:now, pressed, duration:240};
+        focus.set(label,state);
+      } else if (target !== state.target || pressed !== state.pressed) {
+        // A click can interrupt hover or an earlier click mid-transition.
+        state.duration = pressed !== state.pressed ? 160 : 240;
+        state.pressed = pressed;
+        state.from = state.value;
+        state.start = now;
+        state.target = target;
+      } else if (state.value === target) return;
+      const t = reducedMotion.matches || state.from === target ? 1 : Math.min(1, (now-state.start)/state.duration);
+      state.value = t === 1 ? target : state.from + (target-state.from)*t*t*(3-2*t);
+      label.style.setProperty(ui ? "filter" : "--lens",lens(index,state.value,profiles));
+      if (t < 1) requestFocusFrame();
+    });
+  }
+  for (const type of ["pointerover","pointerout","pointerdown","pointerup","pointercancel","focusin","focusout","keydown","keyup"]) {
+    document.addEventListener(type,requestFocusFrame,true);
+  }
+  const focusObserver = new MutationObserver(requestFocusFrame);
+  for (const root of [game,$("help")]) {
+    focusObserver.observe(root,{
+      subtree:true,childList:true,attributes:true,
+      attributeFilter:["aria-pressed","aria-current","aria-expanded","class","hidden","open"]
+    });
+  }
+  new ResizeObserver(requestFocusFrame).observe(field);
+  window.addEventListener("resize",requestFocusFrame);
+  document.fonts.addEventListener("loadingdone",requestFocusFrame);
 
   const zhModes = {
     bridge:   { name: "搭桥", size: 5, hint: "拖入五个词，让最长的一段尽量短", metric: "最长一段",
@@ -1180,9 +1344,9 @@ a { color: inherit; text-underline-offset: .2em; }
     ["#choices", "Choose a mode", "aria-label"], [".number", "Enter a seed and press Enter", "title"],
     [".number span", "Seed"], ["#seed", "Seed", "aria-label"],
     ["#shuffle", "New puzzle", "aria-label"], ["#shuffle", "New puzzle", "title"],
-    ["#instructions", "Help"], ["#field", "Words", "aria-label"],
-    ["#submit", "Submit"], ["#next-reference", "Next"], ["#retry", "Retry"],
-    ["#help-title", "How to play"], ["#help button", "Close"],
+    ["#instructions span", "Help"], ["#field", "Words", "aria-label"],
+    ["#submit span", "Submit"], ["#next-reference span", "Next"], ["#retry span", "Retry"],
+    ["#help-title", "How to play"], ["#help button span", "Close"],
     ["#disclaimer", "The word embeddings used in this game may not accurately capture the semantic relationships between words."],
     ["#distance-title", "Semantic distance"],
     ["#distance-format", "Scores use cosine distance between word vectors. Distances are multiplied by 10,000 and rounded for display. "],
@@ -1198,7 +1362,7 @@ a { color: inherit; text-underline-offset: .2em; }
     document.documentElement.lang = english ? "en" : "zh-CN";
     for (const update of labels) update();
     document.title = document.querySelector("h1").textContent;
-    languageButton.textContent = t("EN", "中文");
+    languageButton.firstElementChild.textContent = t("EN", "中文");
     languageButton.lang = t("en", "zh-CN");
     languageButton.setAttribute("aria-label", t("Switch to English", "切换至中文"));
     $("source-zh").hidden = english;
@@ -1387,8 +1551,8 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   function targetWord() {
-    const target = make("div", "target", t("目标", "Target"));
-    target.append(makeWord("span", "endpoint", 20));
+    const target = make("div", "target");
+    target.append(make("span", "target-caption", t("目标", "Target")), makeWord("span", "endpoint", 20));
     return target;
   }
 
@@ -1479,7 +1643,7 @@ a { color: inherit; text-underline-offset: .2em; }
     $("retry").hidden = match ? !complete : !result || !!preview;
     $("next-reference").hidden = !preview;
     $("compare").hidden = !scored || mode === "projection";
-    $("compare").textContent = preview ? t("返回", "Back") : t("查看参考", "View Solutions");
+    $("compare").firstElementChild.textContent = preview ? t("返回", "Back") : t("查看参考", "View Solutions");
     if (match) {
       const { points: [gold, violet], turn } = match;
       const side = complete ? (gold > violet ? 0 : 1) : turn % 2;
@@ -1699,9 +1863,9 @@ a { color: inherit; text-underline-offset: .2em; }
 
   for (const key of modeOrder) {
     const spec = modes[key];
-    const option = make("button", "", spec.name);
+    const option = make("button");
     option.dataset.mode = key;
-    option.append(make("small", "", spec.hint));
+    option.append(make("span", "", spec.name), make("small", "", spec.hint));
     option.setAttribute("aria-current", mode === key);
     option.addEventListener("click", () => {
       menu(false);
@@ -1772,7 +1936,7 @@ a { color: inherit; text-underline-offset: .2em; }
     if (dictionaries.has(lang)) return dictionaries.get(lang);
     const request = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = lang === "en" ? "lexicon-en-int8.js?v=1" : "lexicon-int8.js?v=6";
+      script.src = lang === "en" ? "lexicon-en-int8.js?v=6" : "lexicon-int8.js?v=14";
       script.onload = () => {
         const data = lang === "en" ? window.SemanticLexiconEN : window.SemanticLexicon;
         const count = data?.words?.length;
