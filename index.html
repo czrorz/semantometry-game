@@ -337,9 +337,11 @@ html:lang(en) #rail { width: min(100%, 1600px); }
   /* Use the screen's base size even for smaller words and fitted rows. */
   --r: calc(var(--word-size) * var(--blur-ratio) / var(--board-fit, 1));
   filter: var(--lens, blur(var(--r)));
+  transition: color 160ms ease-out;
 }
-.word:focus-visible { --blur-ratio: .02; }
-.word:is([aria-pressed="true"], .slot, .dragging) { --blur-ratio: .01; }
+.word:focus-visible,
+.word:is([aria-pressed="true"], .slot, .dragging) { --blur-ratio: .02; }
+.word:is([aria-pressed="true"], .slot, .dragging) .word-label { color: var(--selected-color); }
 /* Include the mask padding in the label bounds without enlarging the button. */
 .candidate .word-label { margin-inline: calc(-1 * var(--mask-pad)); }
 .chain .word-label {
@@ -435,7 +437,7 @@ a { color: inherit; text-underline-offset: .2em; }
   :where(.game:not(.moving)) .word:where(:hover) { --blur-ratio: .02; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .candidate::before { transition: none; }
+  .candidate::before, .word-label { transition: none; }
 }
 @media (max-width: 1050px) {
   #field { width: 87%; }
@@ -976,7 +978,11 @@ a { color: inherit; text-underline-offset: .2em; }
 
   function appearance([hue, light, chroma, opacity, scale, dx, dy, radial]) {
     const color = `oklch(${light} ${chroma} ${hue} / ${opacity})`;
-    return { color, scale, dx, dy, radial };
+    // Keep the original ordering, with a gap above even the brightest unselected word.
+    const selectedLight = .94 + (light - .74) * (.04 / .14); // 74–88% → 94–98%
+    const selectedOpacity = 1 - (1 - opacity) / 6;          // 88–100% → 98–100%
+    const selectedColor = `oklch(${selectedLight} ${chroma} ${hue} / ${selectedOpacity})`;
+    return { color, selectedColor, scale, dx, dy, radial };
   }
 
   // The axis puzzle needs three more words than the usual 22.
@@ -1199,7 +1205,7 @@ a { color: inherit; text-underline-offset: .2em; }
       const word = label.parentElement;
       const size = base / (Number(word.style.scale) || 1);
       const target = size * Number(getComputedStyle(word).getPropertyValue("--blur-ratio"));
-      return {label, index, target, pressed:word.getAttribute("aria-pressed") === "true"};
+      return {label, index, target};
     });
 
     // Keep UI filter IDs independent of the number of words and open panels.
@@ -1400,11 +1406,12 @@ a { color: inherit; text-underline-offset: .2em; }
   function makeWord(tag, kind, index) {
     const word = make(tag, "word " + kind);
     if (index !== null) {
-      const { color, scale } = puzzle.styles[index];
+      const { color, selectedColor, scale } = puzzle.styles[index];
       const text = puzzle.words[index];
       const label = make("span", "word-label", text);
       const em = english && textMeasure ? textMeasure.measureText(text).width / 100 : text.length;
       label.style.setProperty("--letters", em);
+      label.style.setProperty("--selected-color", selectedColor);
       word.append(label);
       word.style.color = color;
       word.style.setProperty("--scale", scale);
