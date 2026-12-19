@@ -1155,11 +1155,10 @@ a { color: inherit; text-underline-offset: .2em; }
     blurAxis(3.8, t => .5 + .5*Math.cos(Math.PI*t)),
     blurAxis(.48, () => 1)
   ];
-  const titleAxes = [axes[0], axes[0]];
 
   // SVG first convolves the source along X, then convolves that result along Y.
   // Keep one filter per label position so its radius can change continuously.
-  function lens(index, scale, profiles = axes) {
+  function lens(index, scale) {
     const id = "lens-"+index;
     let filter = document.getElementById(id);
     if (!filter) {
@@ -1176,7 +1175,7 @@ a { color: inherit; text-underline-offset: .2em; }
         filter.append(pass);
       }
     }
-    profiles.forEach((axis,i) => {
+    axes.forEach((axis,i) => {
       const pass = filter.children[i];
       const weights = axis.kernel(scale);
       const order = i === 0 ? weights.length+" 1" : "1 "+weights.length;
@@ -1188,6 +1187,7 @@ a { color: inherit; text-underline-offset: .2em; }
     return 'url("#'+id+'")';
   }
   const focus = new WeakMap();
+  const uiBlur = .015;
   let frame = 0;
   function requestFocusFrame() {
     if (!frame) frame = requestAnimationFrame(paint);
@@ -1211,9 +1211,9 @@ a { color: inherit; text-underline-offset: .2em; }
         const pressed = control.matches('button:active, [aria-current="true"], [aria-expanded="true"], .number:focus-within');
         const keyboardFocus = control.matches(":focus-visible, .source:focus-within");
         const title = label.matches("h1");
-        const ratio = title ? .05 : (pressed ? .005 : keyboardFocus ? .01 : .015);
+        const ratio = title ? .05 : (pressed ? .005 : keyboardFocus ? .01 : uiBlur);
         const target = base * ratio;
-        targets.push({label, index:group+i, target, pressed, ui:true, profiles:title ? titleAxes : axes});
+        targets.push({label, index:group+i, target, pressed, ui:true});
       });
     }
     collectUI(game, "h1, #mode > span, #hint, .number > *, .tools button > span, #status, .actions button > span", "ui-");
@@ -1221,7 +1221,7 @@ a { color: inherit; text-underline-offset: .2em; }
     if (!choices.hidden) collectUI(choices, "button > *", "menu-");
     if ($("help").open) collectUI($("help"), "h2, button > span, .copy > *", "help-");
 
-    targets.forEach(({label,index,target,pressed,ui,profiles}) => {
+    targets.forEach(({label,index,target,pressed,ui}) => {
       let state = focus.get(label);
       if (!state || state.index !== index) {
         state = {index, from:target, target, value:target, start:now, pressed, duration:240};
@@ -1236,7 +1236,7 @@ a { color: inherit; text-underline-offset: .2em; }
       } else if (state.value === target) return;
       const t = reducedMotion.matches || state.from === target ? 1 : Math.min(1, (now-state.start)/state.duration);
       state.value = t === 1 ? target : state.from + (target-state.from)*t*t*(3-2*t);
-      label.style.setProperty(ui ? "filter" : "--lens",lens(index,state.value,profiles));
+      label.style.setProperty(ui ? "filter" : "--lens",lens(index,state.value));
       if (t < 1) requestFocusFrame();
     });
   }
