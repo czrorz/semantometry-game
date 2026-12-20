@@ -340,8 +340,13 @@ html:lang(en) #rail { width: min(100%, 1600px); }
   transition: color 160ms ease-out;
 }
 .word:focus-visible,
-.word:is([aria-pressed="true"], .slot, .dragging) { --blur-ratio: .02; }
-.word:is([aria-pressed="true"], .slot, .dragging) .word-label { color: var(--selected-color); }
+.word:is([aria-pressed="true"], .slot, .held) { --blur-ratio: .02; }
+.word:is([aria-pressed="true"], .slot, .held) .word-label { color: var(--selected-color); }
+.word.held .word-label,
+.candidate.can-pick:enabled:active .word-label {
+  color: var(--selected-color);
+  transition-duration: 0s;
+}
 /* Include the mask padding in the label bounds without enlarging the button. */
 .candidate .word-label { margin-inline: calc(-1 * var(--mask-pad)); }
 .chain .word-label {
@@ -1605,7 +1610,7 @@ a { color: inherit; text-underline-offset: .2em; }
     maskFrame = 0;
     if (rail.hidden) return;
     const labels = [...rail.querySelectorAll(".word-label")];
-    if (drag?.moving && drag.from < 0) labels.push(drag.source.querySelector(".word-label"));
+    if (drag && drag.from < 0) labels.push(drag.source.querySelector(".word-label"));
     for (const motion of glides) {
       const word = motion.effect.target;
       if (motion.playState !== "running" || !word.isConnected) glides.delete(motion);
@@ -1687,6 +1692,7 @@ a { color: inherit; text-underline-offset: .2em; }
   function render() {
     const selected = currentScore()?.order ?? slots;
     const usesRail = usesSlots();
+    const canPick = !usesRail && (slots.includes(null) || slots.length === 1 || mode === "answer");
     const match = mode === "contest" ? territory() : null;
     const finished = match?.turn === slots.length;
     game.classList.toggle("settled", locked());
@@ -1694,6 +1700,7 @@ a { color: inherit; text-underline-offset: .2em; }
       const index = Number(word.dataset.index);
       const position = selected.indexOf(index);
       const chosen = position >= 0;
+      word.classList.toggle("can-pick", canPick && !chosen);
       const side = finished ? match.owners[index] : match && chosen ? position % 2 : null;
       word.classList.toggle("gold", side === 0);
       word.classList.toggle("violet", side === 1);
@@ -1725,6 +1732,9 @@ a { color: inherit; text-underline-offset: .2em; }
     if (mode === "contest") {
       if (position >= 0 || free < 0) return;
       slots[free] = index;
+    } else if (mode === "answer" && position === 0) {
+      // Keep the remaining pick first, so the next replacement drops the oldest.
+      slots = [slots[1], null];
     } else if (position >= 0) slots[position] = null;
     else if (free >= 0) slots[free] = index;
     else if (slots.length === 1) slots[0] = index;
@@ -1783,13 +1793,27 @@ a { color: inherit; text-underline-offset: .2em; }
     if (!usesSlots() || !event.isPrimary || event.button !== 0 || drag || locked()) return;
     const word = event.target.closest(".word[data-index]");
     if (!word) return;
-    for (const motion of word.getAnimations()) motion.cancel();
+    // Keep an interrupted glide's visual offset separate from pointer travel.
+    let offsetX = 0, offsetY = 0;
+    const activeGlides = word.getAnimations().filter(motion => glides.has(motion));
+    if (activeGlides.length) {
+      const visible = center(word);
+      for (const motion of activeGlides) {
+        motion.cancel();
+        glides.delete(motion);
+      }
+      const home = center(word);
+      offsetX = visible.x - home.x;
+      offsetY = visible.y - home.y;
+      word.style.translate = offsetX + "px " + offsetY + "px";
+    }
     drag = {
       id: event.pointerId, source: word, index: Number(word.dataset.index),
       from: Number(word.dataset.slot ?? -1), moving: false,
-      startX: event.clientX, startY: event.clientY
+      startX: event.clientX, startY: event.clientY, offsetX, offsetY
     };
     game.setPointerCapture(event.pointerId);
+    word.classList.add("held");
   });
 
   function dropAt(x, y) {
@@ -1821,14 +1845,14 @@ a { color: inherit; text-underline-offset: .2em; }
       game.classList.add("moving");
       drag.source.classList.add("dragging");
     }
-    drag.source.style.translate = dx + "px " + dy + "px";
+    drag.source.style.translate = (drag.offsetX + dx) + "px " + (drag.offsetY + dy) + "px";
     scheduleRailMask();
   });
 
   function cancelDrag() {
     if (!drag) return;
     game.classList.remove("moving");
-    drag.source.classList.remove("dragging");
+    drag.source.classList.remove("held", "dragging");
     drag.source.style.removeProperty("translate");
     drag = null;
     scheduleRailMask();
@@ -1839,14 +1863,20 @@ a { color: inherit; text-underline-offset: .2em; }
     glide(word, origin, center(word));
   }
 
+  function returnDraggedWord() {
+    const { source } = drag;
+    const origin = center(source);
+    cancelDrag();
+    glide(source, origin, center(source));
+  }
+
   game.addEventListener("pointerup", event => {
     if (!drag || drag.id !== event.pointerId) return;
-    if (!drag.moving) return cancelDrag();
+    const target = drag.moving ? dropAt(event.clientX, event.clientY) : null;
+    if (!target) return returnDraggedWord();
     const { source, index, from } = drag;
     const origin = center(source);
-    const target = dropAt(event.clientX, event.clientY);
     cancelDrag();
-    if (!target) return glide(source, origin, center(source));
     const to = target === field ? -1 : Number(target.dataset.slot);
     const other = to < 0 ? null : slots[to];
     const otherOrigin = other === null ? null : center(target);
@@ -1858,7 +1888,7 @@ a { color: inherit; text-underline-offset: .2em; }
   });
   for (const type of ["pointercancel", "lostpointercapture"]) {
     game.addEventListener(type, event => {
-      if (drag?.id === event.pointerId) cancelDrag();
+      if (drag?.id === event.pointerId) returnDraggedWord();
     });
   }
 
