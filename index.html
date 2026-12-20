@@ -982,11 +982,11 @@ a { color: inherit; text-underline-offset: .2em; }
   }
 
   function appearance([hue, light, chroma, opacity, scale, dx, dy, radial]) {
-    const color = `oklch(${light} ${chroma} ${hue} / ${opacity})`;
+    const normalOpacity = 1 - (1 - opacity) * (5 / 12);   // 88–100% → 95–100%
+    const color = `oklch(${light} ${chroma} ${hue} / ${normalOpacity})`;
     // Keep the original ordering, with a gap above even the brightest unselected word.
     const selectedLight = .94 + (light - .74) * (.04 / .14); // 74–88% → 94–98%
-    const selectedOpacity = 1 - (1 - opacity) / 6;          // 88–100% → 98–100%
-    const selectedColor = `oklch(${selectedLight} ${chroma} ${hue} / ${selectedOpacity})`;
+    const selectedColor = `oklch(${selectedLight} ${chroma} ${hue} / 1)`;
     return { color, selectedColor, scale, dx, dy, radial };
   }
 
