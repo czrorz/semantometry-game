@@ -342,20 +342,35 @@ html:lang(en) #rail { width: min(100%, 1600px); }
 .word-label {
   --mask-pad: .2em;
   flex: none;
-  padding-inline: var(--mask-pad);
+  position: relative;
+  isolation: isolate;
   pointer-events: none;
+  transition: color 160ms ease-out;
+}
+.word-ink {
+  display: block;
+  padding-inline: var(--mask-pad);
   /* Use the screen's base size even for smaller words and fitted rows. */
   --r: calc(var(--word-size) * var(--blur-ratio) / var(--board-fit, 1));
-  --glow-radius: calc(var(--word-size) * .4 / var(--board-fit, 1));
   filter: var(--lens, blur(var(--r)));
-  transition: color 160ms ease-out, text-shadow 160ms ease-out;
 }
-/* Fade the light in place without shrinking it back into the strokes. */
-.candidate.afterglow .word-label {
-  text-shadow: 0 0 var(--glow-radius) transparent;
-  transition-duration: 160ms, 2s;
-  /* Sample 1 - (0.8 exp(-t/90ms) + 0.2 exp(-t/400ms)) for the shadow only. */
-  transition-timing-function: ease-out, linear(
+/* Filter only the light. The glyph above retains its own focus and color. */
+.word-label::before {
+  content: attr(data-glow) / "";
+  position: absolute;
+  inset: 0;
+  padding-inline: var(--mask-pad);
+  z-index: -1;
+  color: var(--glow-color);
+  filter: url("#word-halo");
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.candidate .word-label::before { filter: url("#candidate-halo"); }
+.candidate.afterglow .word-label::before {
+  transition-duration: 2s;
+  /* Sample 1 - (0.8 exp(-t/90ms) + 0.2 exp(-t/400ms)). */
+  transition-timing-function: linear(
     0, .1692 1%, .3061 2%, .4171 3%, .5074 4%, .5809 5%, .6410 6%,
     .7114 7.5%, .7642 9%, .8041 10.5%, .8432 12.5%, .8770 15%,
     .9003 17.5%, .9170 20%, .9396 25%, .9544 30%, .9649 35%, .9728 40%,
@@ -367,9 +382,12 @@ html:lang(en) #rail { width: min(100%, 1600px); }
 .word:is([aria-pressed="true"], .slot, .held) .word-label,
 .candidate.can-pick:enabled:active .word-label {
   color: var(--selected-color);
-  text-shadow: 0 0 var(--glow-radius) var(--glow-color);
 }
+.word:is([aria-pressed="true"], .slot, .held) .word-label::before,
+.candidate.can-pick:enabled:active .word-label::before { opacity: .75; }
 .word.held .word-label,
+.word.held .word-label::before,
+.candidate.can-pick:enabled:active .word-label::before,
 .candidate.can-pick:enabled:active .word-label {
   transition-duration: 0s;
 }
@@ -468,7 +486,8 @@ a { color: inherit; text-underline-offset: .2em; }
   :where(.game:not(.moving)) .word:where(:hover) { --blur-ratio: .02; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .candidate::before, .word-label { transition: none; }
+  .candidate::before, .word-label, .word .word-label::before { transition: none; }
+  .candidate.afterglow .word-label::before { transition: none; }
 }
 @media (max-width: 1050px) {
   #field { width: 87%; }
@@ -569,7 +588,19 @@ a { color: inherit; text-underline-offset: .2em; }
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
-    <defs id="lenses"></defs>
+    <defs id="lenses">
+      <filter id="word-halo" x="-80%" y="-80%" width="260%" height="260%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="10.5" result="wide"/>
+        <feGaussianBlur in="SourceAlpha" stdDeviation="2.1" result="near"/>
+        <feComponentTransfer in="near" result="suppression">
+          <feFuncA type="table" tableValues="0 .95 .95 .95 .95 .95"/>
+        </feComponentTransfer>
+        <feComposite in="wide" in2="suppression" operator="out" result="outer"/>
+        <feComponentTransfer in="outer">
+          <feFuncA type="linear" slope="2"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
   </svg>
 
   <main class="game">
@@ -1014,7 +1045,7 @@ a { color: inherit; text-underline-offset: .2em; }
     // Keep the original ordering, with a gap above even the brightest unselected word.
     const selectedLight = .94 + (light - .74) * (.04 / .14); // 74–88% → 94–98%
     const selectedColor = `oklch(${selectedLight} ${chroma} ${hue} / 1)`;
-    const glowColor = `oklch(${normalLight} ${chroma} ${hue} / .75)`;
+    const glowColor = `oklch(${normalLight} ${chroma} ${hue})`;
     return { color, selectedColor, glowColor, scale, dx, dy, radial };
   }
 
@@ -1158,6 +1189,17 @@ a { color: inherit; text-underline-offset: .2em; }
   // profiles over each pixel, independently on the two axes.
   const lenses = $("lenses");
   const svg = "http://www.w3.org/2000/svg";
+  const wordHalo = $("word-halo");
+  const candidateHalo = wordHalo.cloneNode(true);
+  candidateHalo.id = "candidate-halo";
+  lenses.append(candidateHalo);
+  // SVG blur deviations use CSS pixels. Compensate for board fitting only.
+  function sizeHalo(filter, size) {
+    const wide = String(size * .35);
+    if (filter.children[0].getAttribute("stdDeviation") === wide) return;
+    filter.children[0].setAttribute("stdDeviation",wide);
+    filter.children[1].setAttribute("stdDeviation",size * .07);
+  }
   function blurAxis(radius, weight) {
     const resolution = 1024;
     const profile = new Float64Array(resolution+1);
@@ -1197,8 +1239,8 @@ a { color: inherit; text-underline-offset: .2em; }
 
   // SVG first convolves the source along X, then convolves that result along Y.
   // Keep one filter per label position so its radius can change continuously.
-  function lens(index, scale) {
-    const id = "lens-"+index;
+  function lens(index, scale, coreStrength) {
+    const id = (coreStrength ? "core-lens-" : "lens-")+index;
     let filter = document.getElementById(id);
     if (!filter) {
       filter = document.createElementNS(svg,"filter");
@@ -1208,11 +1250,30 @@ a { color: inherit; text-underline-offset: .2em; }
       for (let i=0; i<2; i++) {
         const pass = document.createElementNS(svg,"feConvolveMatrix");
         pass.setAttribute("in",i === 0 ? "SourceGraphic" : "horizontalPass");
-        if (i === 0) pass.setAttribute("result","horizontalPass");
+        pass.setAttribute("result",i === 0 ? "horizontalPass" : "blurred");
         pass.setAttribute("divisor","1");
         pass.setAttribute("edgeMode","none");
         filter.append(pass);
       }
+      if (coreStrength) {
+        const core = document.createElementNS(svg,"feColorMatrix");
+        core.setAttribute("in","blurred");
+        core.setAttribute("type","matrix");
+        core.setAttribute("result","whiteCore");
+        const mix = document.createElementNS(svg,"feComposite");
+        mix.setAttribute("in","whiteCore");
+        mix.setAttribute("in2","blurred");
+        mix.setAttribute("operator","atop");
+        filter.append(core,mix);
+      }
+    }
+    if (coreStrength) {
+      // White only above 20% coverage, reaching 30% at a solid stroke.
+      // Source-atop preserves the blurred glyph's original alpha.
+      const slope = .30 * coreStrength / .80;
+      const matrix = `0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ${slope} ${-.20*slope}`;
+      const core = filter.querySelector("feColorMatrix");
+      if (core.getAttribute("values") !== matrix) core.setAttribute("values",matrix);
     }
     axes.forEach((axis,i) => {
       const pass = filter.children[i];
@@ -1233,7 +1294,11 @@ a { color: inherit; text-underline-offset: .2em; }
   }
   function paint(now) {
     frame = 0;
-    const base = parseFloat(getComputedStyle(field).fontSize)*devicePixelRatio;
+    const fieldStyle = getComputedStyle(field);
+    const baseSize = parseFloat(fieldStyle.fontSize);
+    sizeHalo(wordHalo,baseSize);
+    sizeHalo(candidateHalo,baseSize / (Number(fieldStyle.getPropertyValue("--board-fit")) || 1));
+    const base = baseSize * devicePixelRatio;
     const targets = Array.from(game.querySelectorAll(".word-label"), (label,index) => {
       const word = label.parentElement;
       const size = base / (Number(word.style.scale) || 1);
@@ -1267,16 +1332,24 @@ a { color: inherit; text-underline-offset: .2em; }
         focus.set(label,state);
       } else if (target !== state.target || pressed !== state.pressed) {
         // A click can interrupt hover or an earlier click mid-transition.
+        if (state.pressed && !pressed && !ui) state.released = now;
         state.duration = pressed !== state.pressed ? 160 : 240;
         state.pressed = pressed;
         state.from = state.value;
         state.start = now;
         state.target = target;
-      } else if (state.value === target) return;
+      } else if (state.value === target && state.released == null) return;
       const t = reducedMotion.matches || state.from === target ? 1 : Math.min(1, (now-state.start)/state.duration);
       state.value = t === 1 ? target : state.from + (target-state.from)*t*t*(3-2*t);
-      label.style.setProperty(ui ? "filter" : "--lens",lens(index,state.value));
-      if (t < 1) requestFocusFrame();
+      // Pressed and reference words use only their own color and glow.
+      // Restore the core over the same 160 ms as the color on release.
+      let coreStrength = ui || pressed ? 0 : 1;
+      if (state.released != null) {
+        if (!pressed && !reducedMotion.matches) coreStrength = Math.min(1,(now-state.released)/160);
+        if (pressed || coreStrength === 1) delete state.released;
+      }
+      label.style.setProperty(ui ? "filter" : "--lens",lens(index,state.value,coreStrength));
+      if (t < 1 || state.released != null) requestFocusFrame();
     });
   }
   for (const type of ["pointerover","pointerout","pointerdown","pointerup","pointercancel","focusin","focusout","keydown","keyup"]) {
@@ -1441,7 +1514,9 @@ a { color: inherit; text-underline-offset: .2em; }
     if (index !== null) {
       const { color, selectedColor, glowColor, scale } = puzzle.styles[index];
       const text = puzzle.words[index];
-      const label = make("span", "word-label", text);
+      const label = make("span", "word-label");
+      label.dataset.glow = text;
+      label.append(make("span", "word-ink", text));
       const em = english && textMeasure ? textMeasure.measureText(text).width / 100 : text.length;
       label.style.setProperty("--letters", em);
       label.style.setProperty("--selected-color", selectedColor);
